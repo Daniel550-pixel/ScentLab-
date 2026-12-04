@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="nl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCENTLAB // 3D Bottle &amp; Note HUD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html, body {
+      background-color: #080A0F;
+      color: #E2E8F0;
+      font-family: 'Inter', sans-serif;
+    }
+    .hud-panel {
+      background: linear-gradient(160deg, rgba(18, 21, 31, 0.88), rgba(10, 12, 18, 0.94));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+    }
+    .hud-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    .hud-canvas:active {
+      cursor: grabbing;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.22);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(245, 158, 11, 0.55);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- COMPACTE TOPBAR -->
+  <header class="border-b border-white/10 bg-[#080A0F]/90 backdrop-blur-md sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/40 flex items-center justify-center font-mono text-xs font-bold text-amber-400 shrink-0">
+          3D
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-bold tracking-tight text-white">SCENTLAB</span>
+            <span class="text-[11px] font-mono text-amber-400/90 hidden sm:inline">// 3D BOTTLE &amp; NOTE HUD</span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate hidden md:block">Sleep het 3D-flesje om te draaien • Klik op een notenbol of layering-laag</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onclick="toggleAutoRotate()"
+          id="autoRotateBtn"
+          class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-[11px] font-mono text-amber-300 transition"
+          title="Automatisch draaien aan/uit"
+        >
+          ↻ Auto-Rotatie: AAN
+        </button>
+        <button
+          type="button"
+          onclick="openAddModal()"
+          class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition flex items-center gap-1 shadow-sm shadow-amber-500/20"
+        >
+          <span>+</span>
+          <span>Nieuwe Fles</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HOOFD-LAYOUT: COMPACTE 3D STAGE + DASHBOARD NAAST ELKAAR -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LINKERDEEL: 3D BOTTLE INSPECTOR & ORBITING NOTES (6 kolommen) -->
+    <section class="lg:col-span-6 hud-panel rounded-2xl overflow-hidden flex flex-col">
+      <!-- Bovenbalk van 3D Stage -->
+      <div class="px-3.5 py-2.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2 bg-black/25">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="stageTitle" class="text-xs font-mono font-semibold text-slate-200 truncate">3D INSPECTOR</span>
+          <span id="stagePairingBadge" class="hidden text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/30"></span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            id="ghostToggleBtn"
+            onclick="toggleLayerGhost()"
+            class="px-2 py-1 rounded-md text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.09] text-slate-300 border border-white/10 transition"
+          >
+            Layer-Fles: AAN
+          </button>
+          <button
+            type="button"
+            onclick="resetCamera()"
+            class="px-2 py-1 rounded-md text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.09] text-slate-400 hover:text-white border border-white/10 transition"
+          >
+            Reset Hoek
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Container (compact en responsief) -->
+      <div class="relative w-full h-[330px] sm:h-[370px] bg-[#07090E]">
+        <canvas id="bottleCanvas" class="hud-canvas"></canvas>
+
+        <!-- Subtiele hoek-info linksboven -->
+        <div class="pointer-events-none absolute top-3 left-3 flex flex-col gap-1">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-slate-500">Notenveld (Top / Hart / Basis)</span>
+          <div id="activeNoteReadout" class="text-[11px] font-mono text-amber-300/90 bg-black/55 border border-white/10 px-2 py-0.5 rounded-md backdrop-blur-sm">
+            Zweef over of klik op een noot
+          </div>
+        </div>
+
+        <!-- Vloeistof- & Concentratie-indicator rechtsboven -->
+        <div class="pointer-events-none absolute top-3 right-3 text-right bg-black/55 border border-white/10 px-2.5 py-1.5 rounded-lg backdrop-blur-sm">
+          <div class="text-[10px] font-mono text-slate-400">VLOEISTOFNIVEAU</div>
+          <div id="liquidLevelText" class="text-xs font-mono font-bold text-white">72% • EDP</div>
+        </div>
+
+        <!-- Onderbalk in 3D stage: Noot-chips -->
+        <div id="stageNoteChips" class="absolute bottom-2.5 left-3 right-3 flex flex-wrap gap-1.5 pointer-events-auto">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Compacte Fleskiezer onder de 3D Stage -->
+      <div class="p-3 border-t border-white/[0.07] bg-black/25">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Kies Fles voor 3D Stage</span>
+          <select
+            id="segmentFilterSelect"
+            onchange="renderQuickBottleBar()"
+            class="bg-[#0D1018] border border-white/10 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-200 outline-none focus:border-amber-400/60"
+          >
+            <option value="Alle">Alle Segmenten</option>
+            <option value="Designer">Designer</option>
+            <option value="Niche">Niche</option>
+            <option value="Kleine Niche">Kleine Niche</option>
+            <option value="Arabisch / Dupe">Arabisch / Dupe</option>
+          </select>
+        </div>
+        <div id="quickBottleBar" class="flex gap-1.5 overflow-x-auto pb-1">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- RECHTERDEEL: COMPACT DASHBOARD & 4 LAYERING NIVEAUS (6 kolommen) -->
+    <section class="lg:col-span-6 flex flex-col gap-3.5">
+
+      <!-- Geselecteerde Fles Kaart -->
+      <div id="selectedBottleCard" class="hud-panel rounded-2xl p-4">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Layering Matrix: Goed / Beter / Best / Gloednieuw -->
+      <div class="hud-panel rounded-2xl p-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-xs font-mono uppercase tracking-wider text-amber-400 font-semibold">Layering Matrix // 4 Niveaus</h2>
+            <p class="text-[11px] text-slate-400">Klik op een niveau om de combi + sprayvolgorde in 3D te laden.</p>
+          </div>
+          <button
+            type="button"
+            id="clearLayerBtn"
+            onclick="clearActivePairing()"
+            class="hidden px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition"
+          >
+            Alleen Enkele Fles
+          </button>
+        </div>
+
+        <div id="tiersContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Actieve Spray- & Layering Instructie -->
+        <div id="sprayProtocolBox" class="mt-3 p-3 rounded-xl bg-black/40 border border-white/10 text-xs text-slate-300">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODAL: NIEUWE FLES TOEVOEGEN -->
+  <div id="addBottleModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="hud-panel border border-amber-400/35 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-2.5 border-b border-white/10">
+        <div>
+          <h3 class="text-sm font-bold text-white">+ Nieuwe Fles in 3D HUD</h3>
+          <p class="text-[11px] text-slate-400">Wordt direct als 3D-fles met notenveld weergegeven.</p>
+        </div>
+        <button type="button" onclick="closeAddModal()" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white text-xs">✕</button>
+      </div>
+
+      <form id="addBottleForm" onsubmit="handleAddBottle(event)" class="mt-3.5 flex flex-col gap-3 text-xs">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] text-slate-400 mb-1">HUIS *</label>
+            <input id="inpHouse" type="text" required placeholder="bijv. Lattafa / Byredo" class="w-full bg-[#080A0F] border border-white/10 focus:border-amber-400 rounded-lg px-2.5 py-2 text-white outline-none" />
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] text-slate-400 mb-1">PARFUMNAAM *</label>
+            <input id="inpName" type="text" required placeholder="bijv. Khamrah / Mojave Ghost" class="w-full bg-[#080A0F] border border-white/10 focus:border-amber-400 rounded-lg px-2.5 py-2 text-white outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] text-slate-400 mb-1">SEGMENT</label>
+            <select id="inpSegment" class="w-full bg-[#080A0F] border border-white/10 focus:border-amber-400 rounded-lg px-2.5 py-2 text-white outline-none">
+              <option value="Designer">Designer</option>
+              <option value="Niche">Niche</option>
+              <option value="Kleine Niche">Kleine Niche</option>
+              <option value="Arabisch / Dupe" selected>Arabisch / Dupe</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] text-slate-400 mb-1">CONCENTRATIE</label>
+            <select id="inpConc" class="w-full bg-[#080A0F] border border-white/10 focus:border-amber-400 rounded-lg px-2.5 py-2 text-white outline-none">
+              <option value="EDT">EDT</option>
+              <option value="EDP" selected>EDP</option>
+              <option value="Parfum">Parfum</option>
+              <option value="Elixir">Elixir</option>
+              <option value="Extrait">Extrait</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] text-slate-400 mb-1">ZWAARTE (1–10): <span id="inpWeightLabel" class="text-amber-400 font-bold">7</span></label>
+            <input id="inpWeight" type="range" min="1" max="10" value="7" oninput="document.getElementById('inpWeightLabel').textContent = this.value" class="w-full accent-amber-500 mt-1.5" />
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] text-slate-400 mb-1">KARAKTER / WARMTE</label>
+            <select id="inpTemp" class="w-full bg-[#080A0F] border border-white/10 focus:border-amber-400 rounded-lg px-2.5 py-2 text-white outline-none">
+              <option value="Fris">Fris</option>
+              <option value="Gebalanceerd">Gebalanceerd</option>
+              <option value="Warm" selected>Warm</option>
+              <option value="Donker">Donker</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-mono text-[10px] text-slate-400 mb-1">NOTEN (komma gescheiden) *</label>
+          <input id="inpNotes" type="text" required placeholder="ananas, berk, vanille, kaneel, leer" class="w-full bg-[#080A0F] border border-white/10 focus:border-amber-400 rounded-lg px-2.5 py-2 text-white outline-none" />
+          <div class="flex flex-wrap gap-1 mt-1.5">
+            <button type="button" onclick="addPresetNote('ananas')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ ananas</button>
+            <button type="button" onclick="addPresetNote('berk')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ berk</button>
+            <button type="button" onclick="addPresetNote('oud')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ oud</button>
+            <button type="button" onclick="addPresetNote('vanille')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ vanille</button>
+            <button type="button" onclick="addPresetNote('kaneel')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ kaneel</button>
+            <button type="button" onclick="addPresetNote('kers')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ kers</button>
+            <button type="button" onclick="addPresetNote('leer')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-[10px] text-slate-300">+ leer</button>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-white/10">
+          <button type="button" onclick="closeAddModal()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300">Annuleren</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Toevoegen &amp; Tonen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <button type="button" onclick="openLayeringGuide()" class="fixed top-3 right-3 z-[60] rounded-xl border border-amber-400/30 bg-slate-950/90 px-3 py-2 text-[11px] font-mono text-amber-300 shadow-lg">EXCEL LAYERINGGIDS</button>
+  <!-- EXCEL LAYERING GUIDE -->
+  <div id="layeringGuideModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/80 p-3" onclick="if(event.target===this)closeLayeringGuide()">
+    <div class="hud-panel w-full max-w-4xl max-h-[88vh] overflow-y-auto rounded-2xl p-4 md:p-6">
+      <div class="flex items-center justify-between gap-3 mb-4"><div><div class="text-[10px] font-mono tracking-widest text-amber-400">SOURCE // EXCEL</div><h2 class="text-lg font-bold text-white">Layering & concentratiegids</h2></div><button onclick="closeLayeringGuide()" class="rounded-lg px-3 py-2 bg-white/10 text-sm">Sluiten</button></div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${LAYERING_GUIDE.map(g=>`<article class="rounded-xl border border-white/10 bg-white/[0.03] p-3"><h3 class="font-semibold text-amber-300 text-sm">${g.type}</h3><p class="text-xs text-slate-300 mt-2"><b>Volgorde:</b> ${g.order}</p><p class="text-xs text-slate-400 mt-2">${g.effect}</p><p class="text-xs text-cyan-300 mt-2"><b>Sprayadvies:</b> ${g.spray}</p></article>`).join('')}</div>
+      <p class="text-[10px] text-slate-500 mt-4">Richtlijnen zijn letterlijk afkomstig uit het tabblad “Layering & Concentratie Gids”.</p>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="hudToast" class="fixed bottom-4 right-4 z-50 hidden px-3.5 py-2 rounded-xl bg-slate-900/95 border border-amber-400/40 text-xs font-mono text-amber-200 shadow-xl"></div>
+
+  <script>
+    // =========================================================================
+    // 1. STARTER DATABASE (DESIGNER, NICHE, KLEINE NICHE, ARABISCH / DUPE)
+    // =========================================================================
+    const INITIAL_BOTTLES = [
+      {
+        id: 'afnan-supremacy-ce',
+        house: 'Afnan',
+        name: "Supremacy Collector's Edition",
+        segment: 'Arabisch / Dupe',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 7,
+        temp: 'Gebalanceerd',
+        liquidFill: 0.78,
+        tint: '#EAB308',
+        notes: ['ananas', 'bergamot', 'appel', 'berk', 'amber', 'eikenmos']
+      },
+      {
+        id: 'afnan-supremacy-noi',
+        house: 'Afnan',
+        name: 'Supremacy Not Only Intense',
+        segment: 'Arabisch / Dupe',
+        concentration: 'Extrait',
+        concWeight: 4,
+        weight: 8,
+        temp: 'Donker',
+        liquidFill: 0.84,
+        tint: '#D97706',
+        notes: ['zwarte bes', 'bergamot', 'appel', 'eikenmos', 'patchouli', 'saffraan']
+      },
+      {
+        id: 'lattafa-khamrah-qahwa',
+        house: 'Lattafa',
+        name: 'Khamrah Qahwa',
+        segment: 'Arabisch / Dupe',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 9,
+        temp: 'Warm',
+        liquidFill: 0.86,
+        tint: '#92400E',
+        notes: ['koffie', 'kaneel', 'kardemom', 'praline', 'dadels', 'vanille']
+      },
+      {
+        id: 'larive-heroic-man',
+        house: 'La Rive',
+        name: 'Heroic Man',
+        segment: 'Arabisch / Dupe',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 7,
+        temp: 'Warm',
+        liquidFill: 0.74,
+        tint: '#C2410C',
+        notes: ['kastanje', 'vanille', 'kardemom', 'roze peper', 'amber']
+      },
+      {
+        id: 'larive-extreme-story',
+        house: 'La Rive',
+        name: 'Extreme Story',
+        segment: 'Arabisch / Dupe',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 4,
+        temp: 'Fris',
+        liquidFill: 0.68,
+        tint: '#38BDF8',
+        notes: ['bergamot', 'peper', 'ambroxan', 'lavendel', 'cederhout']
+      },
+      {
+        id: 'boss-limited',
+        house: 'Hugo Boss',
+        name: 'Boss Bottled Limited',
+        segment: 'Designer',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 6,
+        temp: 'Warm',
+        liquidFill: 0.72,
+        tint: '#F59E0B',
+        notes: ['appel', 'kaneel', 'sandelhout', 'vanille', 'hout']
+      },
+      {
+        id: 'coach-green',
+        house: 'Coach',
+        name: 'Coach Green',
+        segment: 'Designer',
+        concentration: 'EDT',
+        concWeight: 1,
+        weight: 3,
+        temp: 'Fris',
+        liquidFill: 0.66,
+        tint: '#22C55E',
+        notes: ['kiwi', 'bergamot', 'rozemarijn', 'cederhout', 'eikenmos']
+      },
+      {
+        id: 'dior-sauvage-elixir',
+        house: 'Dior',
+        name: 'Sauvage Elixir',
+        segment: 'Designer',
+        concentration: 'Elixir',
+        concWeight: 4,
+        weight: 9,
+        temp: 'Donker',
+        liquidFill: 0.88,
+        tint: '#1D4ED8',
+        notes: ['kaneel', 'nootmuskaat', 'kardemom', 'grapefruit', 'zoethout', 'sandelhout']
+      },
+      {
+        id: 'nishane-hacivat',
+        house: 'Nishane',
+        name: 'Hacivat',
+        segment: 'Kleine Niche',
+        concentration: 'Extrait',
+        concWeight: 4,
+        weight: 7,
+        temp: 'Fris',
+        liquidFill: 0.82,
+        tint: '#FACC15',
+        notes: ['ananas', 'grapefruit', 'bergamot', 'eikenmos', 'cederhout', 'patchouli']
+      },
+      {
+        id: 'tf-ombre-leather',
+        house: 'Tom Ford',
+        name: 'Ombré Leather Parfum',
+        segment: 'Niche',
+        concentration: 'Parfum',
+        concWeight: 3,
+        weight: 8,
+        temp: 'Donker',
+        liquidFill: 0.80,
+        tint: '#78350F',
+        notes: ['leer', 'viooltjesblad', 'kardemom', 'cederhout', 'tabak']
+      },
+      {
+        id: 'mancera-red-tobacco',
+        house: 'Mancera',
+        name: 'Red Tobacco',
+        segment: 'Kleine Niche',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 10,
+        temp: 'Donker',
+        liquidFill: 0.85,
+        tint: '#DC2626',
+        notes: ['tabak', 'kaneel', 'oud', 'wierook', 'saffraan', 'vanille']
+      },
+      {
+        id: 'theom-midnight-cherry',
+        house: 'House of Thêom',
+        name: 'Midnight Cherry',
+        segment: 'Arabisch / Dupe',
+        concentration: 'EDP',
+        concWeight: 2,
+        weight: 7,
+        temp: 'Warm',
+        liquidFill: 0.77,
+        tint: '#E11D48',
+        notes: ['kers', 'amandel', 'vanille', 'kaneel', 'amber']
+      }
+    ];
+
+
+    // Geïmporteerde Excel-matrix: bronwaarden blijven leidend. Ontbrekende geurdata blijft expliciet onbekend.
+    const MATRIX_BASES = [{"id":"matrix-base-1-dior-sauvage-edt","house":"Dior","name":"Sauvage EDT","segment":"Designer","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-edp","sourceText":"La Rive Extreme Story (EDP) [Dupe+Designer]","reason":"Luchtige EDT-opening geeft ruimte aan rijke EDP/Extrait-basis"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-armaf-cdn-urban-man-elixir-edp","sourceText":"Armaf CDN Urban Man Elixir (EDP) [EDP op EDT]","reason":"Luchtige EDT-opening geeft ruimte aan rijke EDP/Extrait-basis"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-creed-aventus-nishane-hacivat-extrait","sourceText":"Creed Aventus / Nishane Hacivat (Extrait) [Extrait op EDT]","reason":"Luchtige EDT-opening geeft ruimte aan rijke EDP/Extrait-basis"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-house-of-th-om-midnight-cherry-edp","sourceText":"House of Thêom Midnight Cherry (EDP) [Frisse peper + donkere kers]","reason":"Luchtige EDT-opening geeft ruimte aan rijke EDP/Extrait-basis"}],"matrixSeason":"Lente/Zomer (Goed/Beter) | Herfst/Avond (Best/Gloednieuw)"},{"id":"matrix-base-2-dior-sauvage-edp","house":"Dior","name":"Sauvage EDP","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Dupe+Designer]","reason":"EDP op EDP voor kruidige/houtachtige verdieping"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-parfums-de-marly-layton-edp","sourceText":"Parfums de Marly Layton (EDP) [Niche+Designer]","reason":"EDP op EDP voor kruidige/houtachtige verdieping"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-initio-oud-for-greatness-edp","sourceText":"Initio Oud for Greatness (EDP) [Niche+Designer]","reason":"EDP op EDP voor kruidige/houtachtige verdieping"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-mancera-cedrat-boise-edp","sourceText":"Mancera Cedrat Boise (EDP) [Citroen/leer op vanille-ambroxan]","reason":"EDP op EDP voor kruidige/houtachtige verdieping"}],"matrixSeason":"Herfst & Winter (Overdag & Avond)"},{"id":"matrix-base-3-dior-sauvage-elixir","house":"Dior","name":"Sauvage Elixir","segment":"Designer","concentration":"Elixir","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Dupe+Designer]","reason":"Lichte EDT/fruitige EDP breekt de dichte Elixir-muur open"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-collector-s-edition-edp","sourceText":"Afnan Supremacy Collector's Edition (EDP) [EDP op Elixir]","reason":"Lichte EDT/fruitige EDP breekt de dichte Elixir-muur open"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-lv-imagination-edp-chanel-allure-sport-edt","sourceText":"LV Imagination (EDP) / Chanel Allure Sport EDT [EDT op Elixir]","reason":"Lichte EDT/fruitige EDP breekt de dichte Elixir-muur open"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-khamrah-qahwa-edp","sourceText":"Lattafa Khamrah Qahwa (EDP) [Koffie/praline + kaneel/zoethout]","reason":"Lichte EDT/fruitige EDP breekt de dichte Elixir-muur open"}],"matrixSeason":"Winter & Koude Avonden"},{"id":"matrix-base-4-dior-dior-homme-intense","house":"Dior","name":"Dior Homme Intense","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-his-confession-edp","sourceText":"Lattafa HIS CONFESSION (EDP) [Dupe+Designer]","reason":"Rijke EDP/Parfum-basis onderstreept poederige iris"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-tom-ford-ombr-leather-parfum","sourceText":"Tom Ford Ombré Leather (Parfum) [Parfum op EDP]","reason":"Rijke EDP/Parfum-basis onderstreept poederige iris"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-herod-edp","sourceText":"Parfums de Marly Herod (EDP) [Niche+Designer]","reason":"Rijke EDP/Parfum-basis onderstreept poederige iris"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-9pm-rebel-edp","sourceText":"Afnan 9PM Rebel (EDP) [Ananas/karamel over boterachtige iris]","reason":"Rijke EDP/Parfum-basis onderstreept poederige iris"}],"matrixSeason":"Herfst & Winter (Avond / Netjes / Dates)"},{"id":"matrix-base-5-jean-paul-gaultier-le-male-edt","house":"Jean Paul Gaultier","name":"Le Male EDT","segment":"Designer","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-9pm-edp","sourceText":"Afnan 9PM (EDP) [EDP op EDT]","reason":"Frisse munt-EDT opent over warme, zoete of leren basis"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-lattafa-the-kingdom-edp","sourceText":"Lattafa The Kingdom (EDP) [EDP op EDT]","reason":"Frisse munt-EDT opent over warme, zoete of leren basis"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-layton-edp","sourceText":"Parfums de Marly Layton (EDP) [Niche+Designer]","reason":"Frisse munt-EDT opent over warme, zoete of leren basis"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-tom-ford-ombr-leather-edp","sourceText":"Tom Ford Ombré Leather (EDP) [Munt/lavendel + strak leer]","reason":"Frisse munt-EDT opent over warme, zoete of leren basis"}],"matrixSeason":"Herfst, Lente & Uitgaan"},{"id":"matrix-base-6-jean-paul-gaultier-le-male-le-parfum","house":"Jean Paul Gaultier","name":"Le Male Le Parfum","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-his-confession-edp","sourceText":"Lattafa HIS CONFESSION (EDP) [Dupe+Designer]","reason":"Extrait/EDP voegt textuur toe aan kardemom-iris-basis"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-emporio-armani-stronger-with-you-intensely-edp","sourceText":"Emporio Armani Stronger With You Intensely (EDP)","reason":"Extrait/EDP voegt textuur toe aan kardemom-iris-basis"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-initio-side-effect-edp","sourceText":"Initio Side Effect (EDP) [Niche+Designer]","reason":"Extrait/EDP voegt textuur toe aan kardemom-iris-basis"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-nishane-hacivat-extrait","sourceText":"Nishane Hacivat (Extrait) [Ananas/eikenmos snijdt door iris/vanille]","reason":"Extrait/EDP voegt textuur toe aan kardemom-iris-basis"}],"matrixSeason":"Herfst & Winter (Avond & Dates)"},{"id":"matrix-base-7-jean-paul-gaultier-le-male-elixir","house":"Jean Paul Gaultier","name":"Le Male Elixir","segment":"Designer","concentration":"Elixir","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-the-kingdom-edp","sourceText":"Lattafa The Kingdom (EDP) [Dupe+Designer]","reason":"Lichte EDT bovenop dikke honing-tabak voorkomt overload"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [EDP op Elixir]","reason":"Lichte EDT bovenop dikke honing-tabak voorkomt overload"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-herod-tom-ford-tobacco-vanille-edp","sourceText":"Parfums de Marly Herod / Tom Ford Tobacco Vanille (EDP)","reason":"Lichte EDT bovenop dikke honing-tabak voorkomt overload"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-dior-sauvage-edt-coach-green-edt","sourceText":"Dior Sauvage EDT / Coach Green (EDT) [EDT op Elixir]","reason":"Lichte EDT bovenop dikke honing-tabak voorkomt overload"}],"matrixSeason":"Diepe Winter & Koude Avonden"},{"id":"matrix-base-8-jean-paul-gaultier-ultra-male","house":"Jean Paul Gaultier","name":"Ultra Male","segment":"Designer","concentration":"EDT Intense","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-9pm-edp","sourceText":"Afnan 9PM (EDP) [EDP op EDT]","reason":"Donkere Extrait temt de speelse peren-zoetheid"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-lattafa-khamrah-edp","sourceText":"Lattafa Khamrah (EDP) [Dupe+Designer]","reason":"Donkere Extrait temt de speelse peren-zoetheid"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-altha-r-edp","sourceText":"Parfums de Marly Althaïr (EDP) [Niche+Designer]","reason":"Donkere Extrait temt de speelse peren-zoetheid"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-extrait","sourceText":"Afnan Supremacy Not Only Intense (Extrait) [Peer/vanille + eikenmos]","reason":"Donkere Extrait temt de speelse peren-zoetheid"}],"matrixSeason":"Herfst, Winter & Feestjes"},{"id":"matrix-base-9-emporio-armani-stronger-with-you-edt","house":"Emporio Armani","name":"Stronger With You EDT","segment":"Designer","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [EDP op EDT]","reason":"EDP/Niche bouwt volume op de lichtere SWY EDT-basis"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-collector-s-edition-edp","sourceText":"Afnan Supremacy Collector's Edition (EDP) [EDP op EDT]","reason":"EDP/Niche bouwt volume op de lichtere SWY EDT-basis"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-altha-r-edp","sourceText":"Parfums de Marly Althaïr (EDP) [Niche+Designer]","reason":"EDP/Niche bouwt volume op de lichtere SWY EDT-basis"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-chanel-bleu-de-chanel-edt","sourceText":"Chanel Bleu de Chanel EDT [Frisse citrus/wierook + kastanje]","reason":"EDP/Niche bouwt volume op de lichtere SWY EDT-basis"}],"matrixSeason":"Herfst & Winter (Overdag & Avond)"},{"id":"matrix-base-10-emporio-armani-stronger-with-you-intensely","house":"Emporio Armani","name":"Stronger With You Intensely","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [Dupe+Designer]","reason":"Fruitig/droog contrast op warme kaneel-toffee-basis"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-collector-s-edition-edp","sourceText":"Afnan Supremacy Collector's Edition (EDP) [Head-turner]","reason":"Fruitig/droog contrast op warme kaneel-toffee-basis"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-layton-initio-side-effect-edp","sourceText":"Parfums de Marly Layton / Initio Side Effect (EDP)","reason":"Fruitig/droog contrast op warme kaneel-toffee-basis"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-mancera-cedrat-boise-edp","sourceText":"Mancera Cedrat Boise (EDP) [Citroen/leer + gekaramelliseerde kastanje]","reason":"Fruitig/droog contrast op warme kaneel-toffee-basis"}],"matrixSeason":"Winter, Feestdagen & Dates"},{"id":"matrix-base-11-emporio-armani-stronger-with-you-oud","house":"Emporio Armani","name":"Stronger With You Oud","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Dupe+Designer]","reason":"Elixir verdiept oud; fruitige EDP verlicht de zware opening"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-9-pm-elixir","sourceText":"Afnan 9 PM Elixir [Elixir op EDP]","reason":"Elixir verdiept oud; fruitige EDP verlicht de zware opening"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-oud-wood-edp","sourceText":"Tom Ford Oud Wood (EDP) [Niche+Designer]","reason":"Elixir verdiept oud; fruitige EDP verlicht de zware opening"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-turathi-electric-edp","sourceText":"Afnan Turathi Electric (EDP) [Peer/grapefruit op warme oud/vanille]","reason":"Elixir verdiept oud; fruitige EDP verlicht de zware opening"}],"matrixSeason":"Winter & Koude Avonden"},{"id":"matrix-base-12-carolina-herrera-bad-boy-edt-le-parfum","house":"Carolina Herrera","name":"Bad Boy EDT / Le Parfum","segment":"Designer","concentration":"EDT / Parfum","concWeight":3,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Dupe+Designer]","reason":"Extrait/EDP ondersteunt cacao, peper en hennep/leer"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-extrait","sourceText":"Afnan Supremacy Not Only Intense (Extrait) [Extrait op EDT]","reason":"Extrait/EDP ondersteunt cacao, peper en hennep/leer"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-initio-side-effect-edp","sourceText":"Initio Side Effect (EDP) [Niche+Designer]","reason":"Extrait/EDP ondersteunt cacao, peper en hennep/leer"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-house-of-th-om-midnight-cherry-edp","sourceText":"House of Thêom Midnight Cherry (EDP) [Cacao/peper + donkere kers]","reason":"Extrait/EDP ondersteunt cacao, peper en hennep/leer"}],"matrixSeason":"Herfst & Winter (Avond)"},{"id":"matrix-base-13-carolina-herrera-bad-boy-cobalt-elixir","house":"Carolina Herrera","name":"Bad Boy Cobalt Elixir","segment":"Designer","concentration":"Elixir","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-supremacy-collector-s-edition-edp","sourceText":"Afnan Supremacy Collector's Edition (EDP) [EDP op Elixir]","reason":"Frisse EDT/EDP geeft sprankeling bovenop donkere pruim/hout"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-sauvage-edp","sourceText":"Dior Sauvage EDP [Designer+Designer]","reason":"Frisse EDT/EDP geeft sprankeling bovenop donkere pruim/hout"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-haltane-edp","sourceText":"Parfums de Marly Haltane (EDP) [Niche+Designer]","reason":"Frisse EDT/EDP geeft sprankeling bovenop donkere pruim/hout"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-coach-green-edt","sourceText":"Coach Green (EDT) [Frisse groene appel/kiwi op truffel/pruim/hout]","reason":"Frisse EDT/EDP geeft sprankeling bovenop donkere pruim/hout"}],"matrixSeason":"Herfst, Lente & Avond"},{"id":"matrix-base-14-chanel-bleu-de-chanel-edt","house":"Chanel","name":"Bleu de Chanel EDT","segment":"Designer","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-edp","sourceText":"La Rive Extreme Story (EDP) [EDP op EDT]","reason":"Lichte EDT-citrus opent over rijke Extrait of warme EDP"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-silver-edp","sourceText":"Afnan Supremacy Silver (EDP) [EDP op EDT]","reason":"Lichte EDT-citrus opent over rijke Extrait of warme EDP"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-nishane-hacivat-extrait","sourceText":"Nishane Hacivat (Extrait) [Extrait op EDT]","reason":"Lichte EDT-citrus opent over rijke Extrait of warme EDP"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-the-kingdom-edp","sourceText":"Lattafa The Kingdom (EDP) [Citrus/wierook + honing/tabak]","reason":"Lichte EDT-citrus opent over rijke Extrait of warme EDP"}],"matrixSeason":"Alle seizoenen (Gloednieuw: Herfst/Winter)"},{"id":"matrix-base-15-chanel-bleu-de-chanel-edp-parfum","house":"Chanel","name":"Bleu de Chanel EDP / Parfum","segment":"Designer","concentration":"EDP / Parfum","concWeight":3,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-turathi-blue-electric-edp","sourceText":"Afnan Turathi Blue / Electric (EDP) [Dupe+Designer]","reason":"EDP/Parfum met amber en hout draagt warme of frisse lagen"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-tom-ford-oud-wood-edp","sourceText":"Tom Ford Oud Wood (EDP) [Niche+Designer]","reason":"EDP/Parfum met amber en hout draagt warme of frisse lagen"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-creed-aventus-parfums-de-marly-percival-edp","sourceText":"Creed Aventus / Parfums de Marly Percival (EDP)","reason":"EDP/Parfum met amber en hout draagt warme of frisse lagen"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-emporio-armani-stronger-with-you-intensely-edp","sourceText":"Emporio Armani Stronger With You Intensely (EDP) [Wierook + kastanje]","reason":"EDP/Parfum met amber en hout draagt warme of frisse lagen"}],"matrixSeason":"Herfst, Lente & Nette Gelegenheden"},{"id":"matrix-base-16-yves-saint-laurent-y-edt-edp","house":"Yves Saint Laurent","name":"Y EDT / EDP","segment":"Designer","concentration":"EDT / EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-fakhar-edp","sourceText":"Lattafa Fakhar (EDP) [Dupe+Designer]","reason":"Frisse appel/gember breekt zware vanille- en kruidenbases open"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-collector-s-edition-edp","sourceText":"Afnan Supremacy Collector's Edition (EDP) [EDP op EDT/EDP]","reason":"Frisse appel/gember breekt zware vanille- en kruidenbases open"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-nishane-ani-extrait","sourceText":"Nishane Ani (Extrait) [Extrait op EDT/EDP]","reason":"Frisse appel/gember breekt zware vanille- en kruidenbases open"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-khamrah-qahwa-edp","sourceText":"Lattafa Khamrah Qahwa (EDP) [Groene appel/salie + koffie/kaneel]","reason":"Frisse appel/gember breekt zware vanille- en kruidenbases open"}],"matrixSeason":"Lente/Zomer (Goed/Beter) | Herfst/Winter (Best/Gloednieuw)"},{"id":"matrix-base-17-yves-saint-laurent-myslf-edp","house":"Yves Saint Laurent","name":"MYSLF EDP","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-coach-green-edt","sourceText":"Coach Green (EDT) [EDT op EDP]","reason":"Witte bloemen/ambrofix vormen brug tussen fris en donker"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-turathi-electric-edp","sourceText":"Afnan Turathi Electric (EDP) [Dupe+Designer]","reason":"Witte bloemen/ambrofix vormen brug tussen fris en donker"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-louis-vuitton-imagination-edp","sourceText":"Louis Vuitton Imagination (EDP) [Niche+Designer]","reason":"Witte bloemen/ambrofix vormen brug tussen fris en donker"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-9-pm-elixir","sourceText":"Afnan 9 PM Elixir [Oranjebloesem/hout + donkere kardemom/leer]","reason":"Witte bloemen/ambrofix vormen brug tussen fris en donker"}],"matrixSeason":"Lente/Zomer (Overdag) | Herfst (Avond)"},{"id":"matrix-base-18-yves-saint-laurent-la-nuit-de-l-homme-edt","house":"Yves Saint Laurent","name":"La Nuit de L'Homme EDT","segment":"Designer","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [EDP op EDT]","reason":"Kardemom-EDT heeft EDP/Extrait nodig voor projectie en duur"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-lattafa-his-confession-edp","sourceText":"Lattafa HIS CONFESSION (EDP) [EDP op EDT]","reason":"Kardemom-EDT heeft EDP/Extrait nodig voor projectie en duur"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-layton-edp","sourceText":"Parfums de Marly Layton (EDP) [Niche+Designer]","reason":"Kardemom-EDT heeft EDP/Extrait nodig voor projectie en duur"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-extrait","sourceText":"Afnan Supremacy Not Only Intense (Extrait) [Kardemom + eikenmos]","reason":"Kardemom-EDT heeft EDP/Extrait nodig voor projectie en duur"}],"matrixSeason":"Herfst, Winter & Dates"},{"id":"matrix-base-19-prada-luna-rossa-carbon-ocean-edt","house":"Prada","name":"Luna Rossa Carbon / Ocean EDT","segment":"Designer","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-edp","sourceText":"La Rive Extreme Story (EDP) [EDP op EDT]","reason":"Schone, zeepachtige EDT temt ruwe kruiden en rook"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-sauvage-edp","sourceText":"Dior Sauvage EDP [EDP op EDT]","reason":"Schone, zeepachtige EDT temt ruwe kruiden en rook"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-creed-green-irish-tweed-aventus-edp","sourceText":"Creed Green Irish Tweed / Aventus (EDP) [Niche+Designer]","reason":"Schone, zeepachtige EDT temt ruwe kruiden en rook"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Schone lavendel/metaal + zwarte peper/tabak]","reason":"Schone, zeepachtige EDT temt ruwe kruiden en rook"}],"matrixSeason":"Lente/Herfst & Kantoor/School"},{"id":"matrix-base-20-prada-l-homme-edt-intense","house":"Prada","name":"L'Homme EDT / Intense","segment":"Designer","concentration":"EDT / EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-his-confession-edp","sourceText":"Lattafa HIS CONFESSION (EDP) [Dupe+Designer]","reason":"Schone iris werkt als verzachter onder fruitige of kruidige lagen"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-homme-intense-edp","sourceText":"Dior Homme Intense (EDP) [Designer+Designer]","reason":"Schone iris werkt als verzachter onder fruitige of kruidige lagen"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-pegasus-herod-edp","sourceText":"Parfums de Marly Pegasus / Herod (EDP) [Niche+Designer]","reason":"Schone iris werkt als verzachter onder fruitige of kruidige lagen"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-9pm-rebel-edp","sourceText":"Afnan 9PM Rebel (EDP) [Schone iris/amber + sappige ananas]","reason":"Schone iris werkt als verzachter onder fruitige of kruidige lagen"}],"matrixSeason":"Herfst, Lente & Nette Gelegenheden"},{"id":"matrix-base-21-gucci-guilty-pour-homme-edt-parfum","house":"Gucci","name":"Guilty Pour Homme EDT / Parfum","segment":"Designer","concentration":"EDT / Parfum","concWeight":3,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-boss-limited-edt-edp","sourceText":"Boss Limited (EDT/EDP) [Designer+Designer]","reason":"Aromatische/kruidige lijn verbindt bloemig-houtig met zoet/leer"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-9-pm-elixir","sourceText":"Afnan 9 PM Elixir [Elixir op EDT]","reason":"Aromatische/kruidige lijn verbindt bloemig-houtig met zoet/leer"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-ombr-leather-edp","sourceText":"Tom Ford Ombré Leather (EDP) [Niche+Designer]","reason":"Aromatische/kruidige lijn verbindt bloemig-houtig met zoet/leer"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-khamrah-edp","sourceText":"Lattafa Khamrah (EDP) [Lavendel/oranjebloesem + kaneel/dadels]","reason":"Aromatische/kruidige lijn verbindt bloemig-houtig met zoet/leer"}],"matrixSeason":"Herfst & Winter"},{"id":"matrix-base-22-coach-hugo-boss-coach-green-boss-limited","house":"Coach & Hugo Boss","name":"Coach Green & Boss Limited","segment":"Designer","concentration":"EDT / EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-edp","sourceText":"La Rive Extreme Story (EDP) [Dupe+Designer]","reason":"Fris-groene EDT lift zware tabak-, honing- en amberbases op"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-supremacy-collector-s-edition-edp","sourceText":"Afnan Supremacy Collector's Edition (EDP) [EDP op EDT]","reason":"Fris-groene EDT lift zware tabak-, honing- en amberbases op"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-lv-imagination-creed-aventus-edp","sourceText":"LV Imagination / Creed Aventus (EDP) [Niche+Designer]","reason":"Fris-groene EDT lift zware tabak-, honing- en amberbases op"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-the-kingdom-edp","sourceText":"Lattafa The Kingdom (EDP) [Groene kiwi/appel op honing/tabak]","reason":"Fris-groene EDT lift zware tabak-, honing- en amberbases op"}],"matrixSeason":"Lente/Zomer (Fris) | Herfst (Gloednieuw)"},{"id":"matrix-base-23-tom-ford-ombr-leather-edp-parfum","house":"Tom Ford","name":"Ombré Leather (EDP / Parfum)","segment":"Niche / Luxe","concentration":"EDP / Parfum","concWeight":3,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-9-pm-elixir","sourceText":"Afnan 9 PM Elixir [Dupe+Niche]","reason":"Strak leer geeft ruggengraat aan poederige, zoete of fruitige lagen"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-homme-intense-edp","sourceText":"Dior Homme Intense (EDP) [Niche+Designer]","reason":"Strak leer geeft ruggengraat aan poederige, zoete of fruitige lagen"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-layton-herod-edp","sourceText":"Parfums de Marly Layton / Herod (EDP) [Niche+Niche]","reason":"Strak leer geeft ruggengraat aan poederige, zoete of fruitige lagen"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-house-of-th-om-midnight-cherry-edp","sourceText":"House of Thêom Midnight Cherry (EDP) [Zwart leer + donkere kers]","reason":"Strak leer geeft ruggengraat aan poederige, zoete of fruitige lagen"}],"matrixSeason":"Herfst & Winter (Avond & Statement)"},{"id":"matrix-base-24-tom-ford-tobacco-vanille","house":"Tom Ford","name":"Tobacco Vanille","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-the-kingdom-la-rive-heroic-man","sourceText":"Lattafa The Kingdom / La Rive Heroic Man [Dupe+Niche]","reason":"Frisse EDT snijdt door zware tabaksblad-, kruidnagel- en vanillewolk"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-emporio-armani-stronger-with-you-intensely-edp","sourceText":"Emporio Armani Stronger With You Intensely (EDP)","reason":"Frisse EDT snijdt door zware tabaksblad-, kruidnagel- en vanillewolk"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-initio-side-effect-parfums-de-marly-herod-edp","sourceText":"Initio Side Effect / Parfums de Marly Herod (EDP)","reason":"Frisse EDT snijdt door zware tabaksblad-, kruidnagel- en vanillewolk"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-coach-green-edt-bleu-de-chanel-edt","sourceText":"Coach Green (EDT) / Bleu de Chanel EDT [EDT op rijke EDP]","reason":"Frisse EDT snijdt door zware tabaksblad-, kruidnagel- en vanillewolk"}],"matrixSeason":"Diepe Winter & Feestdagen"},{"id":"matrix-base-25-tom-ford-oud-wood","house":"Tom Ford","name":"Oud Wood","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Dupe+Niche]","reason":"Droog, verfijnd hout en kardemom balanceren zoete of fruitige lagen"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-chanel-bleu-de-chanel-parfum","sourceText":"Chanel Bleu de Chanel Parfum [Niche+Designer]","reason":"Droog, verfijnd hout en kardemom balanceren zoete of fruitige lagen"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-nishane-hacivat-extrait","sourceText":"Nishane Hacivat (Extrait) [Extrait op EDP]","reason":"Droog, verfijnd hout en kardemom balanceren zoete of fruitige lagen"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-emporio-armani-stronger-with-you-edt-edp","sourceText":"Emporio Armani Stronger With You (EDT/EDP) [Rozenhout/oud + kastanje]","reason":"Droog, verfijnd hout en kardemom balanceren zoete of fruitige lagen"}],"matrixSeason":"Herfst & Winter (Nette Gelegenheden)"},{"id":"matrix-base-26-tom-ford-lost-cherry-cherry-smoke","house":"Tom Ford","name":"Lost Cherry / Cherry Smoke","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-house-of-th-om-midnight-cherry-edp","sourceText":"House of Thêom Midnight Cherry (EDP) [Dupe+Niche]","reason":"Donkere kers krijgt mannelijke diepte via leer, tabak of Elixir-kruiden"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-tom-ford-ombr-leather-edp","sourceText":"Tom Ford Ombré Leather (EDP) [Niche+Niche]","reason":"Donkere kers krijgt mannelijke diepte via leer, tabak of Elixir-kruiden"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-initio-side-effect-edp","sourceText":"Initio Side Effect (EDP) [Rum/tabak + donkere kers]","reason":"Donkere kers krijgt mannelijke diepte via leer, tabak of Elixir-kruiden"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-dior-sauvage-elixir","sourceText":"Dior Sauvage Elixir [Kers/amandel + kaneel/zoethout/sandelhout]","reason":"Donkere kers krijgt mannelijke diepte via leer, tabak of Elixir-kruiden"}],"matrixSeason":"Herfst & Winter (Avond & Dates)"},{"id":"matrix-base-27-creed-aventus-edp-absolu","house":"Creed","name":"Aventus (EDP / Absolu)","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-supremacy-silver-collector-s-edition","sourceText":"Afnan Supremacy Silver / Collector's Edition [Dupe+Niche]","reason":"Dupe verlengt projectie; zoete/amberachtige laag geeft winterwarmte"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-sauvage-edt","sourceText":"Dior Sauvage EDT [EDT op EDP]","reason":"Dupe verlengt projectie; zoete/amberachtige laag geeft winterwarmte"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-nishane-hacivat-extrait-mfk-br540-extrait","sourceText":"Nishane Hacivat (Extrait) / MFK BR540 (Extrait)","reason":"Dupe verlengt projectie; zoete/amberachtige laag geeft winterwarmte"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-emporio-armani-stronger-with-you-intensely-edp","sourceText":"Emporio Armani Stronger With You Intensely (EDP) [Ananas/berk + kastanje]","reason":"Dupe verlengt projectie; zoete/amberachtige laag geeft winterwarmte"}],"matrixSeason":"Alle Seizoenen (Gloednieuw: Winter)"},{"id":"matrix-base-28-parfums-de-marly-layton","house":"Parfums de Marly","name":"Layton","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [Dupe+Niche]","reason":"Menthol-appel en vanille combineren sterk met kruiden en mos"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-sauvage-edp","sourceText":"Dior Sauvage EDP [Niche+Designer]","reason":"Menthol-appel en vanille combineren sterk met kruiden en mos"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-herod-initio-side-effect-edp","sourceText":"Parfums de Marly Herod / Initio Side Effect (EDP)","reason":"Menthol-appel en vanille combineren sterk met kruiden en mos"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-extrait","sourceText":"Afnan Supremacy Not Only Intense (Extrait) [Appel/kardemom + eikenmos]","reason":"Menthol-appel en vanille combineren sterk met kruiden en mos"}],"matrixSeason":"Herfst & Winter"},{"id":"matrix-base-29-parfums-de-marly-herod-altha-r","house":"Parfums de Marly","name":"Herod / Althaïr","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-the-kingdom-la-rive-heroic-man","sourceText":"Lattafa The Kingdom / La Rive Heroic Man [Dupe+Niche]","reason":"Warme tabak/bourbon-vanille opent frisser met fruitige toplaag"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-homme-intense-edp","sourceText":"Dior Homme Intense (EDP) [Niche+Designer]","reason":"Warme tabak/bourbon-vanille opent frisser met fruitige toplaag"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-ombr-leather-parfum","sourceText":"Tom Ford Ombré Leather (Parfum) [Parfum op EDP]","reason":"Warme tabak/bourbon-vanille opent frisser met fruitige toplaag"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-turathi-electric-edp","sourceText":"Afnan Turathi Electric (EDP) [Peer/citrus op kaneel/tabak/bourbon-vanille]","reason":"Warme tabak/bourbon-vanille opent frisser met fruitige toplaag"}],"matrixSeason":"Winter & Koude Avonden"},{"id":"matrix-base-30-louis-vuitton-imagination-ombre-nomade","house":"Louis Vuitton","name":"Imagination / Ombre Nomade","segment":"Niche / Luxe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-coach-green-edt-afnan-turathi-electric-edp","sourceText":"Coach Green (EDT) / Afnan Turathi Electric (EDP) [Dupe+Niche]","reason":"Transparante thee/citrus of zware oud krijgt compleet nieuw contrast"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-chanel-bleu-de-chanel-edp","sourceText":"Chanel Bleu de Chanel EDP [Niche+Designer]","reason":"Transparante thee/citrus of zware oud krijgt compleet nieuw contrast"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-creed-aventus-nishane-hacivat-extrait","sourceText":"Creed Aventus / Nishane Hacivat (Extrait)","reason":"Transparante thee/citrus of zware oud krijgt compleet nieuw contrast"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-imagination-lattafa-asad-ombre-nomade-swy-intensely","sourceText":"Imagination + Lattafa Asad / Ombre Nomade + SWY Intensely","reason":"Transparante thee/citrus of zware oud krijgt compleet nieuw contrast"}],"matrixSeason":"Zomer/Lente (Imagination) | Winter (Ombre Nomade)"},{"id":"matrix-base-31-mancera-cedrat-boise-edp-intense","house":"Mancera","name":"Cedrat Boise (EDP / Intense)","segment":"Kleine Niche","concentration":"EDP / Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-supremacy-silver-edp","sourceText":"Afnan Supremacy Silver (EDP) [Dupe+Niche]","reason":"Citrus/leer/ceder krijgt extra mosdiepte of warme vanille-zoetheid"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-homme-sport-edt","sourceText":"Dior Homme Sport (EDT) [EDT op EDP]","reason":"Citrus/leer/ceder krijgt extra mosdiepte of warme vanille-zoetheid"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-extrait","sourceText":"Afnan Supremacy Not Only Intense (Extrait) [Extrait op EDP]","reason":"Citrus/leer/ceder krijgt extra mosdiepte of warme vanille-zoetheid"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-emporio-armani-stronger-with-you-intensely-edp","sourceText":"Emporio Armani Stronger With You Intensely (EDP)","reason":"Citrus/leer/ceder krijgt extra mosdiepte of warme vanille-zoetheid"}],"matrixSeason":"Lente/Zomer (Goed/Beter) | Herfst/Winter (Best/Gloednieuw)"},{"id":"matrix-base-32-mancera-red-tobacco","house":"Mancera","name":"Red Tobacco","segment":"Kleine Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-the-kingdom-edp","sourceText":"Lattafa The Kingdom (EDP) [Dupe+Niche]","reason":"Frisse EDT bovenop zware tabak-oud-kaneel voorkomt verstikking"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-jpg-le-male-edt-versace-eros-edt","sourceText":"JPG Le Male EDT / Versace Eros EDT [EDT op EDP]","reason":"Frisse EDT bovenop zware tabak-oud-kaneel voorkomt verstikking"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-afnan-9-pm-elixir","sourceText":"Afnan 9 PM Elixir [Elixir op EDP]","reason":"Frisse EDT bovenop zware tabak-oud-kaneel voorkomt verstikking"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-coach-green-edt","sourceText":"Coach Green (EDT) [Knapperige kiwi/groen temt kaneel/tabak]","reason":"Frisse EDT bovenop zware tabak-oud-kaneel voorkomt verstikking"}],"matrixSeason":"Diepe Winter (Buiten)"},{"id":"matrix-base-33-nishane-hacivat-ani","house":"Nishane","name":"Hacivat / Ani","segment":"Kleine Niche","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-supremacy-collector-s-edition-bij-hacivat-heroic-man-bij-ani","sourceText":"Supremacy Collector's Edition (bij Hacivat) / Heroic Man (bij Ani)","reason":"Hooggeconcentreerd Extrait als anker onder luchtige EDT of zoete EDP"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-chanel-bleu-de-chanel-edt-ysl-y-edt","sourceText":"Chanel Bleu de Chanel EDT / YSL Y EDT [EDT op Extrait]","reason":"Hooggeconcentreerd Extrait als anker onder luchtige EDT of zoete EDP"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-oud-wood-bij-hacivat-dior-homme-intense-bij-ani","sourceText":"Tom Ford Oud Wood (bij Hacivat) / Dior Homme Intense (bij Ani)","reason":"Hooggeconcentreerd Extrait als anker onder luchtige EDT of zoete EDP"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-lattafa-nebras-bij-hacivat-afnan-turathi-electric-bij-ani","sourceText":"Lattafa Nebras (bij Hacivat) / Afnan Turathi Electric (bij Ani)","reason":"Hooggeconcentreerd Extrait als anker onder luchtige EDT of zoete EDP"}],"matrixSeason":"Alle Seizoenen (Hacivat) | Herfst/Winter (Ani)"},{"id":"matrix-base-34-initio-parfums-side-effect-oud-for-greatness","house":"Initio Parfums","name":"Side Effect / Oud for Greatness","segment":"Kleine Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-asad-khamrah-qahwa-edp","sourceText":"Lattafa Asad / Khamrah Qahwa (EDP) [Dupe+Niche]","reason":"Dichte rum/tabak/saffraan wordt luchtiger met frisse designer-top"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-jpg-le-male-le-parfum-dior-sauvage-edp","sourceText":"JPG Le Male Le Parfum / Dior Sauvage EDP [Niche+Designer]","reason":"Dichte rum/tabak/saffraan wordt luchtiger met frisse designer-top"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-ombr-leather-parfum","sourceText":"Tom Ford Ombré Leather (Parfum) [Niche+Niche]","reason":"Dichte rum/tabak/saffraan wordt luchtiger met frisse designer-top"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-ysl-myslf-edp-bleu-de-chanel-edt","sourceText":"YSL MYSLF EDP / Bleu de Chanel EDT [Fris-bloemig/citrus op rum/oud]","reason":"Dichte rum/tabak/saffraan wordt luchtiger met frisse designer-top"}],"matrixSeason":"Winter, Feestjes & Avond"},{"id":"matrix-base-35-xerjoff-naxos-erba-pura","house":"Xerjoff","name":"Naxos / Erba Pura","segment":"Kleine Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-lattafa-the-kingdom-bij-naxos-turathi-electric-bij-erba-pura","sourceText":"Lattafa The Kingdom (bij Naxos) / Turathi Electric (bij Erba Pura)","reason":"Honing-tabak of intense fruitmuskus gestuurd met peper of strak leer"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-homme-intense-jpg-le-male-le-parfum","sourceText":"Dior Homme Intense / JPG Le Male Le Parfum","reason":"Honing-tabak of intense fruitmuskus gestuurd met peper of strak leer"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-tobacco-vanille-nishane-hacivat-extrait","sourceText":"Tom Ford Tobacco Vanille / Nishane Hacivat (Extrait)","reason":"Honing-tabak of intense fruitmuskus gestuurd met peper of strak leer"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-naxos-sauvage-edt-lavendel-honing-peper-erba-pura-ombr-leather","sourceText":"Naxos + Sauvage EDT (lavendel/honing + peper) | Erba Pura + Ombré Leather","reason":"Honing-tabak of intense fruitmuskus gestuurd met peper of strak leer"}],"matrixSeason":"Herfst/Winter (Naxos) | Lente/Zomer/Avond (Erba Pura)"},{"id":"matrix-base-36-orto-parisi-nasomatto-megamare-black-afgano","house":"Orto Parisi / Nasomatto","name":"Megamare / Black Afgano","segment":"Kleine Niche","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-bij-megamare-asad-bij-black-afgano","sourceText":"La Rive Extreme Story (bij Megamare) / Asad (bij Black Afgano)","reason":"Extreem krachtige Extrait-bases (1 spray!) verzacht met bloemig of kers"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-bleu-de-chanel-parfum-tom-ford-oud-wood-edp","sourceText":"Bleu de Chanel Parfum / Tom Ford Oud Wood (EDP)","reason":"Extreem krachtige Extrait-bases (1 spray!) verzacht met bloemig of kers"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-creed-aventus-initio-oud-for-greatness-edp","sourceText":"Creed Aventus / Initio Oud for Greatness (EDP)","reason":"Extreem krachtige Extrait-bases (1 spray!) verzacht met bloemig of kers"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-megamare-ysl-myslf-edp-black-afgano-house-of-th-om-midnight-cherry","sourceText":"Megamare + YSL MYSLF EDP | Black Afgano + House of Thêom Midnight Cherry","reason":"Extreem krachtige Extrait-bases (1 spray!) verzacht met bloemig of kers"}],"matrixSeason":"Zomer/Lente (Megamare) | Diepe Winter (Black Afgano)"},{"id":"matrix-base-37-byredo-maison-crivelli-bal-d-afrique-oud-maracuj","house":"Byredo / Maison Crivelli","name":"Bal d'Afrique / Oud Maracujá","segment":"Kleine Niche","concentration":"EDP / Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-coach-green-bij-bal-d-afrique-9pm-rebel-bij-oud-maracuj","sourceText":"Coach Green (bij Bal d'Afrique) / 9PM Rebel (bij Oud Maracujá)","reason":"Vetiver/citrus opgewarmd of tropische passievrucht-oud gelucht met EDT"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-lv-imagination-dior-sauvage-elixir","sourceText":"LV Imagination / Dior Sauvage Elixir","reason":"Vetiver/citrus opgewarmd of tropische passievrucht-oud gelucht met EDT"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-nishane-hacivat-tom-ford-ombr-leather-parfum","sourceText":"Nishane Hacivat / Tom Ford Ombré Leather (Parfum)","reason":"Vetiver/citrus opgewarmd of tropische passievrucht-oud gelucht met EDT"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-bal-d-afrique-swy-intensely-oud-maracuj-bleu-de-chanel-edt","sourceText":"Bal d'Afrique + SWY Intensely | Oud Maracujá + Bleu de Chanel EDT","reason":"Vetiver/citrus opgewarmd of tropische passievrucht-oud gelucht met EDT"}],"matrixSeason":"Lente/Zomer & Herfst/Avond"},{"id":"matrix-base-38-afnan-supremacy-collector-s-edition","house":"Afnan","name":"Supremacy Collector's Edition","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-edp","sourceText":"La Rive Extreme Story (EDP) [Dupe+Dupe]","reason":"Fruitig-houtachtige amber-EDP werkt als brug tussen fris en warm"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [Dupe+Dupe]","reason":"Fruitig-houtachtige amber-EDP werkt als brug tussen fris en warm"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-emporio-armani-stronger-with-you-edp","sourceText":"Emporio Armani Stronger With You (EDP) [Head-turner]","reason":"Fruitig-houtachtige amber-EDP werkt als brug tussen fris en warm"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-dior-sauvage-elixir","sourceText":"Dior Sauvage Elixir [EDP op Elixir: ananas/berk op kruiden]","reason":"Fruitig-houtachtige amber-EDP werkt als brug tussen fris en warm"}],"matrixSeason":"Alle Seizoenen (Met SWY/Heroic Man: Winter)"},{"id":"matrix-base-39-afnan-supremacy-not-only-intense","house":"Afnan","name":"Supremacy Not Only Intense","segment":"Arabisch / Dupe","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-afnan-supremacy-silver-edp","sourceText":"Afnan Supremacy Silver (EDP) [EDP op Extrait]","reason":"Donkere eikenmos/zwarte bes Extrait draagt zoete of fruitige lagen"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-la-rive-heroic-man-swy-intensely-edp","sourceText":"La Rive Heroic Man / SWY Intensely (EDP)","reason":"Donkere eikenmos/zwarte bes Extrait draagt zoete of fruitige lagen"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-afnan-9pm-rebel-edp","sourceText":"Afnan 9PM Rebel (EDP) [Hybride + Extrait]","reason":"Donkere eikenmos/zwarte bes Extrait draagt zoete of fruitige lagen"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-house-of-th-om-midnight-cherry-edp","sourceText":"House of Thêom Midnight Cherry (EDP) [Eikenmos/saffraan + kers]","reason":"Donkere eikenmos/zwarte bes Extrait draagt zoete of fruitige lagen"}],"matrixSeason":"Herfst & Winter (Avond)"},{"id":"matrix-base-40-afnan-9-pm-9-pm-rebel-9-pm-elixir","house":"Afnan","name":"9 PM / 9 PM Rebel / 9 PM Elixir","segment":"Arabisch / Dupe","concentration":"EDP / Elixir","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [Dupe+Dupe]","reason":"Van speelse appel/ananas tot zwaar leer/kardemom Elixir"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-turathi-electric-edp","sourceText":"Afnan Turathi Electric (EDP) [Fris fruit op donker leer/kruiden]","reason":"Van speelse appel/ananas tot zwaar leer/kardemom Elixir"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-tom-ford-ombr-leather","sourceText":"Afnan Supremacy Not Only Intense / Tom Ford Ombré Leather","reason":"Van speelse appel/ananas tot zwaar leer/kardemom Elixir"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-coach-green-edt-op-9-pm-elixir","sourceText":"Coach Green (EDT) op 9 PM Elixir [EDT op Elixir]","reason":"Van speelse appel/ananas tot zwaar leer/kardemom Elixir"}],"matrixSeason":"Herfst, Winter & Uitgaan"},{"id":"matrix-base-41-afnan-turathi-electric-turathi-blue","house":"Afnan","name":"Turathi Electric / Turathi Blue","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-coach-green-edt","sourceText":"Coach Green (EDT) [EDT op EDP]","reason":"Frisse fruit-/citrus-EDP licht zware kruiden- of kersenbases op"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-9-pm-elixir-lattafa-asad-edp","sourceText":"Afnan 9 PM Elixir / Lattafa Asad (EDP)","reason":"Frisse fruit-/citrus-EDP licht zware kruiden- of kersenbases op"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-louis-vuitton-imagination-nishane-ani-extrait","sourceText":"Louis Vuitton Imagination / Nishane Ani (Extrait)","reason":"Frisse fruit-/citrus-EDP licht zware kruiden- of kersenbases op"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-house-of-th-om-midnight-cherry-edp","sourceText":"House of Thêom Midnight Cherry (EDP) [Sprankelende peer + donkere kers]","reason":"Frisse fruit-/citrus-EDP licht zware kruiden- of kersenbases op"}],"matrixSeason":"Lente/Zomer (Los) | Herfst/Avond (Gelayerd)"},{"id":"matrix-base-42-lattafa-the-kingdom","house":"Lattafa","name":"The Kingdom","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [Dupe+Dupe]","reason":"Rijke honing-tabak-vanille-EDP werkt als winteranker"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-emporio-armani-stronger-with-you-edp","sourceText":"Emporio Armani Stronger With You (EDP) [Dupe+Designer]","reason":"Rijke honing-tabak-vanille-EDP werkt als winteranker"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-parfums-de-marly-layton-tom-ford-ombr-leather-edp","sourceText":"Parfums de Marly Layton / Tom Ford Ombré Leather (EDP)","reason":"Rijke honing-tabak-vanille-EDP werkt als winteranker"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-coach-green-edt-sauvage-edt","sourceText":"Coach Green (EDT) / Sauvage EDT [Frisse EDT op honing/tabak]","reason":"Rijke honing-tabak-vanille-EDP werkt als winteranker"}],"matrixSeason":"Herfst & Winter (Dates & Avond)"},{"id":"matrix-base-43-lattafa-khamrah-khamrah-qahwa","house":"Lattafa","name":"Khamrah / Khamrah Qahwa","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-edp","sourceText":"La Rive Heroic Man (EDP) [Dupe+Dupe]","reason":"Zware kaneel/koffie-gourmand wordt mannelijker met peper, leer of citrus"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-lattafa-asad-edp","sourceText":"Lattafa Asad (EDP) [Koffie/kaneel + zwarte peper/tabak]","reason":"Zware kaneel/koffie-gourmand wordt mannelijker met peper, leer of citrus"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-tom-ford-ombr-leather-mancera-red-tobacco-edp","sourceText":"Tom Ford Ombré Leather / Mancera Red Tobacco (EDP)","reason":"Zware kaneel/koffie-gourmand wordt mannelijker met peper, leer of citrus"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-afnan-turathi-electric-bleu-de-chanel-edt","sourceText":"Afnan Turathi Electric / Bleu de Chanel EDT [Fris fruit op koffie/praline]","reason":"Zware kaneel/koffie-gourmand wordt mannelijker met peper, leer of citrus"}],"matrixSeason":"Winter & Koude Avonden"},{"id":"matrix-base-44-lattafa-asad-his-confession-teriaq","house":"Lattafa","name":"Asad / HIS CONFESSION / Teriaq","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-heroic-man-edp","sourceText":"La Rive Extreme Story / Heroic Man (EDP) [Dupe+Dupe]","reason":"Kruidige/zoete Arabische EDP's gecombineerd met strakke designer/niche"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-dior-sauvage-edp-dior-homme-intense-edp","sourceText":"Dior Sauvage EDP / Dior Homme Intense (EDP)","reason":"Kruidige/zoete Arabische EDP's gecombineerd met strakke designer/niche"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-initio-oud-for-greatness-parfums-de-marly-herod-edp","sourceText":"Initio Oud for Greatness / Parfums de Marly Herod (EDP)","reason":"Kruidige/zoete Arabische EDP's gecombineerd met strakke designer/niche"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-coach-green-edt-op-asad","sourceText":"Coach Green (EDT) op Asad [Groene appel/kiwi snijdt door zwarte peper]","reason":"Kruidige/zoete Arabische EDP's gecombineerd met strakke designer/niche"}],"matrixSeason":"Herfst & Winter"},{"id":"matrix-base-45-rasasi-armaf-hawas-la-yuqawam-cdnim-urban-man-elixir","house":"Rasasi / Armaf","name":"Hawas / La Yuqawam / CDNIM / Urban Man Elixir","segment":"Arabisch / Dupe","concentration":"EDT / EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-extreme-story-heroic-man-edp","sourceText":"La Rive Extreme Story / Heroic Man (EDP) [Dupe+Dupe]","reason":"Van frisse EDT's tot zware leer/oud-EDP's voor sterke projectie"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-lattafa-opulent-oud-la-yuqawam-urban-man-elixir-9pm-rebel","sourceText":"Lattafa Opulent Oud + La Yuqawam / Urban Man Elixir + 9PM Rebel","reason":"Van frisse EDT's tot zware leer/oud-EDP's voor sterke projectie"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-creed-aventus-tom-ford-ombr-leather-nishane-hacivat","sourceText":"Creed Aventus / Tom Ford Ombré Leather / Nishane Hacivat","reason":"Van frisse EDT's tot zware leer/oud-EDP's voor sterke projectie"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-hawas-edt-lattafa-asad-edp","sourceText":"Hawas (EDT) + Lattafa Asad (EDP) [Aquatisch-zoete pruim + peper/tabak]","reason":"Van frisse EDT's tot zware leer/oud-EDP's voor sterke projectie"}],"matrixSeason":"Alle Seizoenen (afhankelijk van de gekozen fles)"},{"id":"matrix-base-46-house-of-th-om-arabiyat-jawhara-midnight-cherry-marwa-al-jawhara","house":"House of Thêom / Arabiyat / Jawhara","name":"Midnight Cherry / Marwa / Al Jawhara","segment":"Arabisch / Boutique","concentration":"EDP / Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.76,"tint":"#B78B52","notes":[],"sourceDataMissing":true,"matrixPairings":[{"tier":"GOED","subtitle":"Veilige & logische match","color":"emerald","partnerId":"matrix-partner-la-rive-heroic-man-lattafa-nebras-edp","sourceText":"La Rive Heroic Man / Lattafa Nebras (EDP)","reason":"Exotische/boutique-oliën en kers gecombineerd met mos, leer of frisse EDT"},{"tier":"BETER","subtitle":"Meer contrast & duur","color":"cyan","partnerId":"matrix-partner-afnan-turathi-electric-al-jawhara-midnight-cherry","sourceText":"Afnan Turathi Electric / Al Jawhara + Midnight Cherry","reason":"Exotische/boutique-oliën en kers gecombineerd met mos, leer of frisse EDT"},{"tier":"BEST","subtitle":"Maximale diepte & impact","color":"amber","partnerId":"matrix-partner-afnan-supremacy-not-only-intense-tom-ford-ombr-leather","sourceText":"Afnan Supremacy Not Only Intense / Tom Ford Ombré Leather","reason":"Exotische/boutique-oliën en kers gecombineerd met mos, leer of frisse EDT"},{"tier":"GLOEDNIEUW","subtitle":"Verrassende combinatie","color":"purple","partnerId":"matrix-partner-midnight-cherry-dior-sauvage-edt","sourceText":"Midnight Cherry + Dior Sauvage EDT [Kers + peperige bergamot]","reason":"Exotische/boutique-oliën en kers gecombineerd met mos, leer of frisse EDT"}],"matrixSeason":"Herfst, Winter & Avond"}];
+    const MATRIX_PARTNERS = [{"id":"matrix-partner-la-rive-extreme-story-edp","house":"Bronvermelding","name":"La Rive Extreme Story (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"La Rive Extreme Story (EDP) [Dupe+Designer]"},{"id":"matrix-partner-armaf-cdn-urban-man-elixir-edp","house":"Bronvermelding","name":"Armaf CDN Urban Man Elixir (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Armaf CDN Urban Man Elixir (EDP) [EDP op EDT]"},{"id":"matrix-partner-creed-aventus-nishane-hacivat-extrait","house":"Bronvermelding","name":"Creed Aventus / Nishane Hacivat (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Creed Aventus / Nishane Hacivat (Extrait) [Extrait op EDT]"},{"id":"matrix-partner-house-of-th-om-midnight-cherry-edp","house":"Bronvermelding","name":"House of Thêom Midnight Cherry (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"House of Thêom Midnight Cherry (EDP) [Frisse peper + donkere kers]"},{"id":"matrix-partner-lattafa-asad-edp","house":"Bronvermelding","name":"Lattafa Asad (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Asad (EDP) [Dupe+Designer]"},{"id":"matrix-partner-parfums-de-marly-layton-edp","house":"Bronvermelding","name":"Parfums de Marly Layton (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Layton (EDP) [Niche+Designer]"},{"id":"matrix-partner-initio-oud-for-greatness-edp","house":"Bronvermelding","name":"Initio Oud for Greatness (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Initio Oud for Greatness (EDP) [Niche+Designer]"},{"id":"matrix-partner-mancera-cedrat-boise-edp","house":"Bronvermelding","name":"Mancera Cedrat Boise (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Mancera Cedrat Boise (EDP) [Citroen/leer op vanille-ambroxan]"},{"id":"matrix-partner-afnan-supremacy-collector-s-edition-edp","house":"Bronvermelding","name":"Afnan Supremacy Collector's Edition (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Supremacy Collector's Edition (EDP) [EDP op Elixir]"},{"id":"matrix-partner-lv-imagination-edp-chanel-allure-sport-edt","house":"Bronvermelding","name":"LV Imagination (EDP) / Chanel Allure Sport EDT","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"LV Imagination (EDP) / Chanel Allure Sport EDT [EDT op Elixir]"},{"id":"matrix-partner-lattafa-khamrah-qahwa-edp","house":"Bronvermelding","name":"Lattafa Khamrah Qahwa (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Khamrah Qahwa (EDP) [Koffie/praline + kaneel/zoethout]"},{"id":"matrix-partner-lattafa-his-confession-edp","house":"Bronvermelding","name":"Lattafa HIS CONFESSION (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa HIS CONFESSION (EDP) [Dupe+Designer]"},{"id":"matrix-partner-tom-ford-ombr-leather-parfum","house":"Bronvermelding","name":"Tom Ford Ombré Leather (Parfum)","segment":"Niet opgegeven","concentration":"Parfum","concWeight":3,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Tom Ford Ombré Leather (Parfum) [Parfum op EDP]"},{"id":"matrix-partner-parfums-de-marly-herod-edp","house":"Bronvermelding","name":"Parfums de Marly Herod (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Herod (EDP) [Niche+Designer]"},{"id":"matrix-partner-afnan-9pm-rebel-edp","house":"Bronvermelding","name":"Afnan 9PM Rebel (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan 9PM Rebel (EDP) [Ananas/karamel over boterachtige iris]"},{"id":"matrix-partner-afnan-9pm-edp","house":"Bronvermelding","name":"Afnan 9PM (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan 9PM (EDP) [EDP op EDT]"},{"id":"matrix-partner-lattafa-the-kingdom-edp","house":"Bronvermelding","name":"Lattafa The Kingdom (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa The Kingdom (EDP) [EDP op EDT]"},{"id":"matrix-partner-tom-ford-ombr-leather-edp","house":"Bronvermelding","name":"Tom Ford Ombré Leather (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Tom Ford Ombré Leather (EDP) [Munt/lavendel + strak leer]"},{"id":"matrix-partner-emporio-armani-stronger-with-you-intensely-edp","house":"Bronvermelding","name":"Emporio Armani Stronger With You Intensely (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Emporio Armani Stronger With You Intensely (EDP)"},{"id":"matrix-partner-initio-side-effect-edp","house":"Bronvermelding","name":"Initio Side Effect (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Initio Side Effect (EDP) [Niche+Designer]"},{"id":"matrix-partner-nishane-hacivat-extrait","house":"Bronvermelding","name":"Nishane Hacivat (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Nishane Hacivat (Extrait) [Ananas/eikenmos snijdt door iris/vanille]"},{"id":"matrix-partner-la-rive-heroic-man-edp","house":"Bronvermelding","name":"La Rive Heroic Man (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"La Rive Heroic Man (EDP) [EDP op Elixir]"},{"id":"matrix-partner-parfums-de-marly-herod-tom-ford-tobacco-vanille-edp","house":"Bronvermelding","name":"Parfums de Marly Herod / Tom Ford Tobacco Vanille (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Herod / Tom Ford Tobacco Vanille (EDP)"},{"id":"matrix-partner-dior-sauvage-edt-coach-green-edt","house":"Bronvermelding","name":"Dior Sauvage EDT / Coach Green (EDT)","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Sauvage EDT / Coach Green (EDT) [EDT op Elixir]"},{"id":"matrix-partner-lattafa-khamrah-edp","house":"Bronvermelding","name":"Lattafa Khamrah (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Khamrah (EDP) [Dupe+Designer]"},{"id":"matrix-partner-parfums-de-marly-altha-r-edp","house":"Bronvermelding","name":"Parfums de Marly Althaïr (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Althaïr (EDP) [Niche+Designer]"},{"id":"matrix-partner-afnan-supremacy-not-only-intense-extrait","house":"Bronvermelding","name":"Afnan Supremacy Not Only Intense (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Supremacy Not Only Intense (Extrait) [Peer/vanille + eikenmos]"},{"id":"matrix-partner-chanel-bleu-de-chanel-edt","house":"Bronvermelding","name":"Chanel Bleu de Chanel EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Chanel Bleu de Chanel EDT [Frisse citrus/wierook + kastanje]"},{"id":"matrix-partner-parfums-de-marly-layton-initio-side-effect-edp","house":"Bronvermelding","name":"Parfums de Marly Layton / Initio Side Effect (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Layton / Initio Side Effect (EDP)"},{"id":"matrix-partner-afnan-9-pm-elixir","house":"Bronvermelding","name":"Afnan 9 PM Elixir","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan 9 PM Elixir [Elixir op EDP]"},{"id":"matrix-partner-tom-ford-oud-wood-edp","house":"Bronvermelding","name":"Tom Ford Oud Wood (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Tom Ford Oud Wood (EDP) [Niche+Designer]"},{"id":"matrix-partner-afnan-turathi-electric-edp","house":"Bronvermelding","name":"Afnan Turathi Electric (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Turathi Electric (EDP) [Peer/grapefruit op warme oud/vanille]"},{"id":"matrix-partner-dior-sauvage-edp","house":"Bronvermelding","name":"Dior Sauvage EDP","segment":"Designer","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Sauvage EDP [Designer+Designer]"},{"id":"matrix-partner-parfums-de-marly-haltane-edp","house":"Bronvermelding","name":"Parfums de Marly Haltane (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Haltane (EDP) [Niche+Designer]"},{"id":"matrix-partner-coach-green-edt","house":"Bronvermelding","name":"Coach Green (EDT)","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (EDT) [Frisse groene appel/kiwi op truffel/pruim/hout]"},{"id":"matrix-partner-afnan-supremacy-silver-edp","house":"Bronvermelding","name":"Afnan Supremacy Silver (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Supremacy Silver (EDP) [EDP op EDT]"},{"id":"matrix-partner-afnan-turathi-blue-electric-edp","house":"Bronvermelding","name":"Afnan Turathi Blue / Electric (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Turathi Blue / Electric (EDP) [Dupe+Designer]"},{"id":"matrix-partner-creed-aventus-parfums-de-marly-percival-edp","house":"Bronvermelding","name":"Creed Aventus / Parfums de Marly Percival (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Creed Aventus / Parfums de Marly Percival (EDP)"},{"id":"matrix-partner-lattafa-fakhar-edp","house":"Bronvermelding","name":"Lattafa Fakhar (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Fakhar (EDP) [Dupe+Designer]"},{"id":"matrix-partner-nishane-ani-extrait","house":"Bronvermelding","name":"Nishane Ani (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Nishane Ani (Extrait) [Extrait op EDT/EDP]"},{"id":"matrix-partner-louis-vuitton-imagination-edp","house":"Bronvermelding","name":"Louis Vuitton Imagination (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Louis Vuitton Imagination (EDP) [Niche+Designer]"},{"id":"matrix-partner-creed-green-irish-tweed-aventus-edp","house":"Bronvermelding","name":"Creed Green Irish Tweed / Aventus (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Creed Green Irish Tweed / Aventus (EDP) [Niche+Designer]"},{"id":"matrix-partner-dior-homme-intense-edp","house":"Bronvermelding","name":"Dior Homme Intense (EDP)","segment":"Designer","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Homme Intense (EDP) [Designer+Designer]"},{"id":"matrix-partner-parfums-de-marly-pegasus-herod-edp","house":"Bronvermelding","name":"Parfums de Marly Pegasus / Herod (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Pegasus / Herod (EDP) [Niche+Designer]"},{"id":"matrix-partner-boss-limited-edt-edp","house":"Bronvermelding","name":"Boss Limited (EDT/EDP)","segment":"Designer","concentration":"EDT/EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Boss Limited (EDT/EDP) [Designer+Designer]"},{"id":"matrix-partner-lv-imagination-creed-aventus-edp","house":"Bronvermelding","name":"LV Imagination / Creed Aventus (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"LV Imagination / Creed Aventus (EDP) [Niche+Designer]"},{"id":"matrix-partner-parfums-de-marly-layton-herod-edp","house":"Bronvermelding","name":"Parfums de Marly Layton / Herod (EDP)","segment":"Niche","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Layton / Herod (EDP) [Niche+Niche]"},{"id":"matrix-partner-lattafa-the-kingdom-la-rive-heroic-man","house":"Bronvermelding","name":"Lattafa The Kingdom / La Rive Heroic Man","segment":"Arabisch / Dupe","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa The Kingdom / La Rive Heroic Man [Dupe+Niche]"},{"id":"matrix-partner-initio-side-effect-parfums-de-marly-herod-edp","house":"Bronvermelding","name":"Initio Side Effect / Parfums de Marly Herod (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Initio Side Effect / Parfums de Marly Herod (EDP)"},{"id":"matrix-partner-coach-green-edt-bleu-de-chanel-edt","house":"Bronvermelding","name":"Coach Green (EDT) / Bleu de Chanel EDT","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (EDT) / Bleu de Chanel EDT [EDT op rijke EDP]"},{"id":"matrix-partner-chanel-bleu-de-chanel-parfum","house":"Bronvermelding","name":"Chanel Bleu de Chanel Parfum","segment":"Niche","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Chanel Bleu de Chanel Parfum [Niche+Designer]"},{"id":"matrix-partner-emporio-armani-stronger-with-you-edt-edp","house":"Bronvermelding","name":"Emporio Armani Stronger With You (EDT/EDP)","segment":"Niet opgegeven","concentration":"EDT/EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Emporio Armani Stronger With You (EDT/EDP) [Rozenhout/oud + kastanje]"},{"id":"matrix-partner-dior-sauvage-elixir","house":"Bronvermelding","name":"Dior Sauvage Elixir","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Sauvage Elixir [Kers/amandel + kaneel/zoethout/sandelhout]"},{"id":"matrix-partner-afnan-supremacy-silver-collector-s-edition","house":"Bronvermelding","name":"Afnan Supremacy Silver / Collector's Edition","segment":"Arabisch / Dupe","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Supremacy Silver / Collector's Edition [Dupe+Niche]"},{"id":"matrix-partner-dior-sauvage-edt","house":"Bronvermelding","name":"Dior Sauvage EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Sauvage EDT [EDT op EDP]"},{"id":"matrix-partner-nishane-hacivat-extrait-mfk-br540-extrait","house":"Bronvermelding","name":"Nishane Hacivat (Extrait) / MFK BR540 (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Nishane Hacivat (Extrait) / MFK BR540 (Extrait)"},{"id":"matrix-partner-parfums-de-marly-herod-initio-side-effect-edp","house":"Bronvermelding","name":"Parfums de Marly Herod / Initio Side Effect (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Herod / Initio Side Effect (EDP)"},{"id":"matrix-partner-coach-green-edt-afnan-turathi-electric-edp","house":"Bronvermelding","name":"Coach Green (EDT) / Afnan Turathi Electric (EDP)","segment":"Arabisch / Dupe","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (EDT) / Afnan Turathi Electric (EDP) [Dupe+Niche]"},{"id":"matrix-partner-chanel-bleu-de-chanel-edp","house":"Bronvermelding","name":"Chanel Bleu de Chanel EDP","segment":"Niche","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Chanel Bleu de Chanel EDP [Niche+Designer]"},{"id":"matrix-partner-imagination-lattafa-asad-ombre-nomade-swy-intensely","house":"Bronvermelding","name":"Imagination + Lattafa Asad / Ombre Nomade + SWY Intensely","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Imagination + Lattafa Asad / Ombre Nomade + SWY Intensely"},{"id":"matrix-partner-dior-homme-sport-edt","house":"Bronvermelding","name":"Dior Homme Sport (EDT)","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Homme Sport (EDT) [EDT op EDP]"},{"id":"matrix-partner-jpg-le-male-edt-versace-eros-edt","house":"Bronvermelding","name":"JPG Le Male EDT / Versace Eros EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"JPG Le Male EDT / Versace Eros EDT [EDT op EDP]"},{"id":"matrix-partner-supremacy-collector-s-edition-bij-hacivat-heroic-man-bij-ani","house":"Bronvermelding","name":"Supremacy Collector's Edition (bij Hacivat) / Heroic Man (bij Ani)","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Supremacy Collector's Edition (bij Hacivat) / Heroic Man (bij Ani)"},{"id":"matrix-partner-chanel-bleu-de-chanel-edt-ysl-y-edt","house":"Bronvermelding","name":"Chanel Bleu de Chanel EDT / YSL Y EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Chanel Bleu de Chanel EDT / YSL Y EDT [EDT op Extrait]"},{"id":"matrix-partner-tom-ford-oud-wood-bij-hacivat-dior-homme-intense-bij-ani","house":"Bronvermelding","name":"Tom Ford Oud Wood (bij Hacivat) / Dior Homme Intense (bij Ani)","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Tom Ford Oud Wood (bij Hacivat) / Dior Homme Intense (bij Ani)"},{"id":"matrix-partner-lattafa-nebras-bij-hacivat-afnan-turathi-electric-bij-ani","house":"Bronvermelding","name":"Lattafa Nebras (bij Hacivat) / Afnan Turathi Electric (bij Ani)","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Nebras (bij Hacivat) / Afnan Turathi Electric (bij Ani)"},{"id":"matrix-partner-lattafa-asad-khamrah-qahwa-edp","house":"Bronvermelding","name":"Lattafa Asad / Khamrah Qahwa (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Asad / Khamrah Qahwa (EDP) [Dupe+Niche]"},{"id":"matrix-partner-jpg-le-male-le-parfum-dior-sauvage-edp","house":"Bronvermelding","name":"JPG Le Male Le Parfum / Dior Sauvage EDP","segment":"Niche","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"JPG Le Male Le Parfum / Dior Sauvage EDP [Niche+Designer]"},{"id":"matrix-partner-ysl-myslf-edp-bleu-de-chanel-edt","house":"Bronvermelding","name":"YSL MYSLF EDP / Bleu de Chanel EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"YSL MYSLF EDP / Bleu de Chanel EDT [Fris-bloemig/citrus op rum/oud]"},{"id":"matrix-partner-lattafa-the-kingdom-bij-naxos-turathi-electric-bij-erba-pura","house":"Bronvermelding","name":"Lattafa The Kingdom (bij Naxos) / Turathi Electric (bij Erba Pura)","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa The Kingdom (bij Naxos) / Turathi Electric (bij Erba Pura)"},{"id":"matrix-partner-dior-homme-intense-jpg-le-male-le-parfum","house":"Bronvermelding","name":"Dior Homme Intense / JPG Le Male Le Parfum","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Homme Intense / JPG Le Male Le Parfum"},{"id":"matrix-partner-tom-ford-tobacco-vanille-nishane-hacivat-extrait","house":"Bronvermelding","name":"Tom Ford Tobacco Vanille / Nishane Hacivat (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Tom Ford Tobacco Vanille / Nishane Hacivat (Extrait)"},{"id":"matrix-partner-naxos-sauvage-edt-lavendel-honing-peper-erba-pura-ombr-leather","house":"Bronvermelding","name":"Naxos + Sauvage EDT (lavendel/honing + peper) | Erba Pura + Ombré Leather","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Naxos + Sauvage EDT (lavendel/honing + peper) | Erba Pura + Ombré Leather"},{"id":"matrix-partner-la-rive-extreme-story-bij-megamare-asad-bij-black-afgano","house":"Bronvermelding","name":"La Rive Extreme Story (bij Megamare) / Asad (bij Black Afgano)","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"La Rive Extreme Story (bij Megamare) / Asad (bij Black Afgano)"},{"id":"matrix-partner-bleu-de-chanel-parfum-tom-ford-oud-wood-edp","house":"Bronvermelding","name":"Bleu de Chanel Parfum / Tom Ford Oud Wood (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Bleu de Chanel Parfum / Tom Ford Oud Wood (EDP)"},{"id":"matrix-partner-creed-aventus-initio-oud-for-greatness-edp","house":"Bronvermelding","name":"Creed Aventus / Initio Oud for Greatness (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Creed Aventus / Initio Oud for Greatness (EDP)"},{"id":"matrix-partner-megamare-ysl-myslf-edp-black-afgano-house-of-th-om-midnight-cherry","house":"Bronvermelding","name":"Megamare + YSL MYSLF EDP | Black Afgano + House of Thêom Midnight Cherry","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Megamare + YSL MYSLF EDP | Black Afgano + House of Thêom Midnight Cherry"},{"id":"matrix-partner-coach-green-bij-bal-d-afrique-9pm-rebel-bij-oud-maracuj","house":"Bronvermelding","name":"Coach Green (bij Bal d'Afrique) / 9PM Rebel (bij Oud Maracujá)","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (bij Bal d'Afrique) / 9PM Rebel (bij Oud Maracujá)"},{"id":"matrix-partner-lv-imagination-dior-sauvage-elixir","house":"Bronvermelding","name":"LV Imagination / Dior Sauvage Elixir","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"LV Imagination / Dior Sauvage Elixir"},{"id":"matrix-partner-nishane-hacivat-tom-ford-ombr-leather-parfum","house":"Bronvermelding","name":"Nishane Hacivat / Tom Ford Ombré Leather (Parfum)","segment":"Niet opgegeven","concentration":"Parfum","concWeight":3,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Nishane Hacivat / Tom Ford Ombré Leather (Parfum)"},{"id":"matrix-partner-bal-d-afrique-swy-intensely-oud-maracuj-bleu-de-chanel-edt","house":"Bronvermelding","name":"Bal d'Afrique + SWY Intensely | Oud Maracujá + Bleu de Chanel EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Bal d'Afrique + SWY Intensely | Oud Maracujá + Bleu de Chanel EDT"},{"id":"matrix-partner-emporio-armani-stronger-with-you-edp","house":"Bronvermelding","name":"Emporio Armani Stronger With You (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Emporio Armani Stronger With You (EDP) [Head-turner]"},{"id":"matrix-partner-la-rive-heroic-man-swy-intensely-edp","house":"Bronvermelding","name":"La Rive Heroic Man / SWY Intensely (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"La Rive Heroic Man / SWY Intensely (EDP)"},{"id":"matrix-partner-afnan-supremacy-not-only-intense-tom-ford-ombr-leather","house":"Bronvermelding","name":"Afnan Supremacy Not Only Intense / Tom Ford Ombré Leather","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Supremacy Not Only Intense / Tom Ford Ombré Leather"},{"id":"matrix-partner-coach-green-edt-op-9-pm-elixir","house":"Bronvermelding","name":"Coach Green (EDT) op 9 PM Elixir","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (EDT) op 9 PM Elixir [EDT op Elixir]"},{"id":"matrix-partner-afnan-9-pm-elixir-lattafa-asad-edp","house":"Bronvermelding","name":"Afnan 9 PM Elixir / Lattafa Asad (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan 9 PM Elixir / Lattafa Asad (EDP)"},{"id":"matrix-partner-louis-vuitton-imagination-nishane-ani-extrait","house":"Bronvermelding","name":"Louis Vuitton Imagination / Nishane Ani (Extrait)","segment":"Niet opgegeven","concentration":"Extrait","concWeight":4,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Louis Vuitton Imagination / Nishane Ani (Extrait)"},{"id":"matrix-partner-parfums-de-marly-layton-tom-ford-ombr-leather-edp","house":"Bronvermelding","name":"Parfums de Marly Layton / Tom Ford Ombré Leather (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Parfums de Marly Layton / Tom Ford Ombré Leather (EDP)"},{"id":"matrix-partner-coach-green-edt-sauvage-edt","house":"Bronvermelding","name":"Coach Green (EDT) / Sauvage EDT","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (EDT) / Sauvage EDT [Frisse EDT op honing/tabak]"},{"id":"matrix-partner-tom-ford-ombr-leather-mancera-red-tobacco-edp","house":"Bronvermelding","name":"Tom Ford Ombré Leather / Mancera Red Tobacco (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Tom Ford Ombré Leather / Mancera Red Tobacco (EDP)"},{"id":"matrix-partner-afnan-turathi-electric-bleu-de-chanel-edt","house":"Bronvermelding","name":"Afnan Turathi Electric / Bleu de Chanel EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Turathi Electric / Bleu de Chanel EDT [Fris fruit op koffie/praline]"},{"id":"matrix-partner-la-rive-extreme-story-heroic-man-edp","house":"Bronvermelding","name":"La Rive Extreme Story / Heroic Man (EDP)","segment":"Arabisch / Dupe","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"La Rive Extreme Story / Heroic Man (EDP) [Dupe+Dupe]"},{"id":"matrix-partner-dior-sauvage-edp-dior-homme-intense-edp","house":"Bronvermelding","name":"Dior Sauvage EDP / Dior Homme Intense (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Dior Sauvage EDP / Dior Homme Intense (EDP)"},{"id":"matrix-partner-initio-oud-for-greatness-parfums-de-marly-herod-edp","house":"Bronvermelding","name":"Initio Oud for Greatness / Parfums de Marly Herod (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Initio Oud for Greatness / Parfums de Marly Herod (EDP)"},{"id":"matrix-partner-coach-green-edt-op-asad","house":"Bronvermelding","name":"Coach Green (EDT) op Asad","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Coach Green (EDT) op Asad [Groene appel/kiwi snijdt door zwarte peper]"},{"id":"matrix-partner-lattafa-opulent-oud-la-yuqawam-urban-man-elixir-9pm-rebel","house":"Bronvermelding","name":"Lattafa Opulent Oud + La Yuqawam / Urban Man Elixir + 9PM Rebel","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Lattafa Opulent Oud + La Yuqawam / Urban Man Elixir + 9PM Rebel"},{"id":"matrix-partner-creed-aventus-tom-ford-ombr-leather-nishane-hacivat","house":"Bronvermelding","name":"Creed Aventus / Tom Ford Ombré Leather / Nishane Hacivat","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Creed Aventus / Tom Ford Ombré Leather / Nishane Hacivat"},{"id":"matrix-partner-hawas-edt-lattafa-asad-edp","house":"Bronvermelding","name":"Hawas (EDT) + Lattafa Asad (EDP)","segment":"Niet opgegeven","concentration":"EDT","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Hawas (EDT) + Lattafa Asad (EDP) [Aquatisch-zoete pruim + peper/tabak]"},{"id":"matrix-partner-la-rive-heroic-man-lattafa-nebras-edp","house":"Bronvermelding","name":"La Rive Heroic Man / Lattafa Nebras (EDP)","segment":"Niet opgegeven","concentration":"EDP","concWeight":2,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"La Rive Heroic Man / Lattafa Nebras (EDP)"},{"id":"matrix-partner-afnan-turathi-electric-al-jawhara-midnight-cherry","house":"Bronvermelding","name":"Afnan Turathi Electric / Al Jawhara + Midnight Cherry","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Afnan Turathi Electric / Al Jawhara + Midnight Cherry"},{"id":"matrix-partner-midnight-cherry-dior-sauvage-edt","house":"Bronvermelding","name":"Midnight Cherry + Dior Sauvage EDT","segment":"Niet opgegeven","concentration":"Niet opgegeven","concWeight":1,"weight":5,"temp":"Niet opgegeven","liquidFill":0.72,"tint":"#A78BFA","notes":[],"sourceDataMissing":true,"sourceLabel":"Midnight Cherry + Dior Sauvage EDT [Kers + peperige bergamot]"}];
+    const LAYERING_GUIDE = [{"type":"EDP op EDT","order":"Eerst EDP als anker (borst/hals), daarna EDT eroverheen of op schouders","effect":"De EDT geeft directe sprankeling en projectie in het eerste uur; de EDP vangt hem op en verlengt de houdbaarheid.","spray":"2 sprays EDP + 2 sprays EDT"},{"type":"Extrait op EDT","order":"1-2 sprays Extrait op warme huid (borst/pols), daaroverheen EDT","effect":"Maximale diepte en olieconcentratie onderaan met een luchtige, frisse opening erbovenop.","spray":"1-2 sprays Extrait + 2 sprays EDT"},{"type":"EDT op Elixir","order":"Eerst 1-2 sprays Elixir, daarna frisse citrus/groene EDT eroverheen","effect":"Breekt de zware, dichte kruiden- of honingmuur van een Elixir open zodat hij niet verstikkend wordt.","spray":"1-2 sprays Elixir + 2 sprays EDT"},{"type":"EDP op Elixir","order":"Elixir op de borst, fruitige of houtachtige EDP op nek/kleding","effect":"Geeft een zware avond-Elixir een modernere, fruitigere of houtachtigere toplaag.","spray":"1 spray Elixir + 2 sprays EDP"},{"type":"Dupe + Niche","order":"Sterke dupe als basislaag, verfijnde niche als toplaag (of naast elkaar)","effect":"Bespaart dure niche-sprays en geeft extra volume, terwijl de nichegeur zorgt voor luxe textuur en afwerking.","spray":"2 sprays Dupe + 1-2 sprays Niche"},{"type":"Niche + Designer","order":"Toegankelijke designer + karaktervolle niche (leer, oud, iris, rook)","effect":"Maakt een standaard designergeur uniek en geeft een complexe nichegeur meer draagbaarheid.","spray":"2 sprays Designer + 1-2 sprays Niche"},{"type":"Dupe + Designer","order":"Zware/specifieke dupe (koffie, kers, tabak, ananas) + designer-klassieker","effect":"Vult ontbrekende noten in (bijv. SWY + Supremacy Collector's Edition voor fruit + warmte).","spray":"2 sprays Dupe + 2 sprays Designer"}];
+
+    // Kleur- & icoonmapping voor bekende noten in het 3D notenveld
+    const NOTE_PALETTE = {
+      ananas: { color: '#FACC15', glyph: '🍍', layer: 'Top' },
+      citrus: { color: '#FDE047', glyph: '🍋', layer: 'Top' },
+      bergamot: { color: '#A3E635', glyph: '🍋', layer: 'Top' },
+      grapefruit: { color: '#FB7185', glyph: '🍊', layer: 'Top' },
+      appel: { color: '#84CC16', glyph: '🍏', layer: 'Top' },
+      kiwi: { color: '#4ADE80', glyph: '🥝', layer: 'Top' },
+      kers: { color: '#F43F5E', glyph: '🍒', layer: 'Hart' },
+      berk: { color: '#CBD5E1', glyph: '🌲', layer: 'Hart' },
+      kaneel: { color: '#D97706', glyph: '🪵', layer: 'Hart' },
+      kardemom: { color: '#34D399', glyph: '🌿', layer: 'Hart' },
+      koffie: { color: '#B45309', glyph: '☕', layer: 'Hart' },
+      vanille: { color: '#FDE68A', glyph: '🌼', layer: 'Basis' },
+      oud: { color: '#A855F7', glyph: '🕯️', layer: 'Basis' },
+      leer: { color: '#C2410C', glyph: '🧥', layer: 'Basis' },
+      tabak: { color: '#9A3412', glyph: '🍂', layer: 'Basis' },
+      amber: { color: '#F59E0B', glyph: '🔶', layer: 'Basis' },
+      eikenmos: { color: '#10B981', glyph: '🍃', layer: 'Basis' },
+      wierook: { color: '#C084FC', glyph: '💨', layer: 'Basis' },
+      saffraan: { color: '#EA580C', glyph: '✨', layer: 'Hart' }
+    };
+
+    function getNoteMeta(noteName, index) {
+      const key = noteName.toLowerCase().trim();
+      if (NOTE_PALETTE[key]) return { name: noteName, ...NOTE_PALETTE[key] };
+      const fallbackColors = ['#38BDF8', '#F59E0B', '#A78BFA', '#34D399', '#F472B6'];
+      const layer = index === 0 ? 'Top' : (index === 1 ? 'Hart' : 'Basis');
+      return { name: noteName, color: fallbackColors[index % fallbackColors.length], glyph: '✦', layer };
+    }
+
+    function deriveTintFromNotes(notes, temp, concentration) {
+      const joined = notes.join(' ').toLowerCase();
+      if (joined.includes('kers')) return '#E11D48';
+      if (joined.includes('koffie')) return '#92400E';
+      if (joined.includes('oud') || joined.includes('wierook')) return '#9333EA';
+      if (joined.includes('leer') || joined.includes('tabak')) return '#B45309';
+      if (joined.includes('ananas') || joined.includes('citrus') || joined.includes('bergamot')) return '#EAB308';
+      if (joined.includes('kiwi') || joined.includes('groen') || joined.includes('eikenmos')) return '#22C55E';
+      if (concentration === 'Elixir') return '#2563EB';
+      if (temp === 'Fris') return '#38BDF8';
+      return '#F59E0B';
+    }
+
+    // =========================================================================
+    // 2. STATE & LAYERING LOGICA
+    // =========================================================================
+    let bottles = [...MATRIX_BASES, ...MATRIX_PARTNERS, ...INITIAL_BOTTLES];
+    let selectedBottleId = MATRIX_BASES[0].id;
+    let activePairing = null; // { tier, subtitle, partner, protocol, reason }
+    let hoveredNote = null;
+
+    // 3D Camera & Stage state
+    let yawAngle = 0.35;
+    let pitchAngle = 0.14;
+    let autoRotate = true;
+    let showLayerGhost = true;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let noteHitboxes = [];
+    let animTime = 0;
+
+    function openLayeringGuide() { const m=document.getElementById('layeringGuideModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeLayeringGuide() { const m=document.getElementById('layeringGuideModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    function showToast(text) {
+      const el = document.getElementById('hudToast');
+      el.textContent = text;
+      el.classList.remove('hidden');
+      clearTimeout(window._hudToastTimer);
+      window._hudToastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function getSharedNotes(a, b) {
+      return a.notes.filter(n => b.notes.some(m => m.toLowerCase() === n.toLowerCase()));
+    }
+
+    function buildSprayProtocol(a, b) {
+      if (a.sourceDataMissing || b.sourceDataMissing) {
+        const first = a.concWeight >= b.concWeight ? a : b;
+        const second = first === a ? b : a;
+        return { first, second, sprays1: '1 spray (startpunt)', sprays2: '1 spray (startpunt)' };
+      }
+      const scoreA = a.concWeight * 2 + a.weight;
+      const scoreB = b.concWeight * 2 + b.weight;
+      const first = scoreA >= scoreB ? a : b;
+      const second = scoreA >= scoreB ? b : a;
+      const sprays1 = first.weight >= 8 || first.concWeight >= 4 ? '1–2 sprays' : '2 sprays';
+      const sprays2 = second.weight <= 4 ? '2–3 sprays' : '1–2 sprays';
+      return {
+        first,
+        second,
+        sprays1,
+        sprays2
+      };
+    }
+
+    function computeFourTiers(base) {
+      if (base.matrixPairings && base.matrixPairings.length) {
+        return base.matrixPairings.map(item => {
+          const partner = bottles.find(b => b.id === item.partnerId);
+          if (!partner) return null;
+          return { tier:item.tier, subtitle:item.subtitle, color:item.color, partner,
+            reason:item.reason || 'Combinatie rechtstreeks overgenomen uit de Excel-matrix.',
+            sourceText:item.sourceText, protocol:buildSprayProtocol(base,partner) };
+        }).filter(Boolean);
+      }
+      const pool = bottles.filter(b => b.id !== base.id);
+      if (pool.length === 0) return [];
+      const used = new Set();
+
+      // GOED: meeste overlappende noten + vergelijkbare zwaarte
+      let good = null, goodScore = -999;
+      pool.forEach(b => {
+        const shared = getSharedNotes(base, b).length;
+        const diff = Math.abs(base.weight - b.weight);
+        const s = shared * 4 - diff * 0.9 + (base.temp === b.temp ? 2 : 0);
+        if (s > goodScore) { goodScore = s; good = b; }
+      });
+      if (good) used.add(good.id);
+
+      // BETER: concentratie-contrast + aanvullende zwaarte
+      let better = null, betterScore = -999;
+      pool.forEach(b => {
+        if (used.has(b.id)) return;
+        const concDiff = Math.abs(base.concWeight - b.concWeight);
+        const shared = getSharedNotes(base, b).length;
+        const s = concDiff * 3.5 + shared * 2.5 + (Math.abs(base.weight - b.weight) >= 2 ? 2 : 0);
+        if (s > betterScore) { betterScore = s; better = b; }
+      });
+      if (better) used.add(better.id);
+
+      // BEST: ander segment (Dupe/Niche/Designer kruisbestuiving) + notensynergie
+      let best = null, bestScore = -999;
+      pool.forEach(b => {
+        if (used.has(b.id)) return;
+        const segBonus = base.segment !== b.segment ? 5 : 0;
+        const shared = getSharedNotes(base, b).length;
+        const s = segBonus + shared * 3 + Math.abs(base.concWeight - b.concWeight) * 1.5;
+        if (s > bestScore) { bestScore = s; best = b; }
+      });
+      if (best) used.add(best.id);
+
+      // GLOEDNIEUW: groot contrast in warmte/zwaarte of verrassende noot
+      let fresh = null, freshScore = -999;
+      pool.forEach(b => {
+        if (used.has(b.id)) return;
+        const wDiff = Math.abs(base.weight - b.weight);
+        const oppTemp = (
+          (base.temp === 'Fris' && (b.temp === 'Warm' || b.temp === 'Donker')) ||
+          ((base.temp === 'Warm' || base.temp === 'Donker') && b.temp === 'Fris')
+        ) ? 5 : 0;
+        const s = wDiff * 1.5 + oppTemp;
+        if (s > freshScore) { freshScore = s; fresh = b; }
+      });
+
+      const items = [];
+      if (good) {
+        items.push({
+          tier: 'GOED',
+          subtitle: 'Veilige Versterker',
+          color: 'emerald',
+          partner: good,
+          reason: `Sluit direct aan op ${base.name} met ${good.notes.slice(0, 2).join(' & ')} voor extra volume.`
+        });
+      }
+      if (better) {
+        items.push({
+          tier: 'BETER',
+          subtitle: 'Concentratie-Balans',
+          color: 'cyan',
+          partner: better,
+          reason: `Koppelt ${base.concentration} aan ${better.concentration} (${better.name}) voor langere houdbaarheid en diepte.`
+        });
+      }
+      if (best) {
+        items.push({
+          tier: 'BEST',
+          subtitle: 'Kruisbestuiving',
+          color: 'amber',
+          partner: best,
+          reason: `${base.segment} × ${best.segment}: ${best.name} geeft een rijke, gelaagde signatuur.`
+        });
+      }
+      if (fresh) {
+        items.push({
+          tier: 'GLOEDNIEUW',
+          subtitle: 'Tegenpool',
+          color: 'purple',
+          partner: fresh,
+          reason: `Contrast tussen ${base.temp.toLowerCase()} (${base.weight}/10) en ${better ? fresh.name : ''} (${fresh.temp.toLowerCase()}, ${fresh.weight}/10).`
+        });
+      }
+      return items.map(item => ({
+        ...item,
+        protocol: buildSprayProtocol(base, item.partner)
+      }));
+    }
+
+    // =========================================================================
+    // 3. DASHBOARD & CONTROLS RENDERING
+    // =========================================================================
+    function selectBottle(id) {
+      selectedBottleId = id;
+      activePairing = null;
+      hoveredNote = null;
+      renderAll();
+    }
+
+    function applyPairingTier(tierObj) {
+      activePairing = tierObj;
+      renderDashboard();
+      updateStageBadges();
+      showToast(`3D Combi actief: ${tierObj.tier} (+ ${tierObj.partner.name})`);
+    }
+
+    function clearActivePairing() {
+      activePairing = null;
+      renderDashboard();
+      updateStageBadges();
+    }
+
+    function toggleAutoRotate() {
+      autoRotate = !autoRotate;
+      const btn = document.getElementById('autoRotateBtn');
+      btn.textContent = `↻ Auto-Rotatie: ${autoRotate ? 'AAN' : 'UIT'}`;
+      btn.className = autoRotate
+        ? 'px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-[11px] font-mono text-amber-300 transition'
+        : 'px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] font-mono text-slate-400 transition';
+    }
+
+    function toggleLayerGhost() {
+      showLayerGhost = !showLayerGhost;
+      const btn = document.getElementById('ghostToggleBtn');
+      btn.textContent = `Layer-Fles: ${showLayerGhost ? 'AAN' : 'UIT'}`;
+      btn.className = showLayerGhost
+        ? 'px-2 py-1 rounded-md text-[10px] font-mono bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-400/30 transition'
+        : 'px-2 py-1 rounded-md text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.09] text-slate-400 border border-white/10 transition';
+    }
+
+    function resetCamera() {
+      yawAngle = 0.35;
+      pitchAngle = 0.14;
+      showToast('3D hoek gereset');
+    }
+
+    function renderQuickBottleBar() {
+      const seg = document.getElementById('segmentFilterSelect').value;
+      const list = seg === 'Alle' ? bottles : bottles.filter(b => b.segment === seg);
+      const bar = document.getElementById('quickBottleBar');
+
+      bar.innerHTML = list.map(b => {
+        const active = b.id === selectedBottleId;
+        return `
+          <button
+            type="button"
+            onclick="selectBottle('${b.id}')"
+            class="px-2.5 py-1.5 rounded-lg text-left border transition shrink-0 ${active ? 'bg-amber-500/20 border-amber-400/60 text-white' : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-slate-300'}"
+          >
+            <div class="text-[9px] font-mono uppercase text-slate-400">${b.house} • ${b.concentration}</div>
+            <div class="text-[11px] font-semibold truncate max-w-[130px]">${b.name}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function updateStageBadges() {
+      const bottle = bottles.find(b => b.id === selectedBottleId) || bottles[0];
+      document.getElementById('stageTitle').textContent = `${bottle.house.toUpperCase()} — ${bottle.name.toUpperCase()}`;
+      document.getElementById('liquidLevelText').textContent = `${Math.round(bottle.liquidFill * 100)}% • ${bottle.concentration}`;
+
+      const pairBadge = document.getElementById('stagePairingBadge');
+      if (activePairing) {
+        pairBadge.textContent = `+ ${activePairing.partner.name} (${activePairing.tier})`;
+        pairBadge.classList.remove('hidden');
+      } else {
+        pairBadge.classList.add('hidden');
+      }
+
+      // Noot-chips op de 3D stage
+      const combinedNotes = activePairing
+        ? [...new Set([...bottle.notes, ...activePairing.partner.notes])]
+        : bottle.notes;
+
+      const chipsEl = document.getElementById('stageNoteChips');
+      chipsEl.innerHTML = combinedNotes.slice(0, 8).map((n, idx) => {
+        const meta = getNoteMeta(n, idx);
+        const isPartnerNote = activePairing && !bottle.notes.includes(n);
+        return `
+          <span
+            onmouseenter="hoveredNote = '${n.replace(/'/g, "\\'")}'; updateNoteReadout('${n.replace(/'/g, "\\'")}');"
+            onmouseleave="hoveredNote = null; updateNoteReadout(null);"
+            class="px-2 py-0.5 rounded-full text-[10px] font-mono flex items-center gap-1 border backdrop-blur-sm cursor-default transition ${isPartnerNote ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200' : 'bg-black/65 border-white/15 text-slate-200'}"
+          >
+            <span class="w-1.5 h-1.5 rounded-full" style="background:${meta.color}"></span>
+            <span>${meta.glyph} ${n}</span>
+          </span>
+        `;
+      }).join('');
+    }
+
+    function updateNoteReadout(noteName) {
+      const el = document.getElementById('activeNoteReadout');
+      if (!noteName) {
+        el.textContent = 'Zweef over of klik op een noot';
+        return;
+      }
+      const meta = getNoteMeta(noteName, 0);
+      el.textContent = `${meta.glyph} ${noteName.toUpperCase()} (${meta.layer}-noot)`;
+    }
+
+    function renderDashboard() {
+      const bottle = bottles.find(b => b.id === selectedBottleId) || bottles[0];
+      const cardEl = document.getElementById('selectedBottleCard');
+
+      cardEl.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-semibold">${bottle.house}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-slate-300 border border-white/10">${bottle.segment}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/35 font-semibold">${bottle.concentration}</span>
+            </div>
+            <h1 class="text-xl font-bold text-white mt-1">${bottle.name}</h1>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] font-mono text-slate-400">WARMTE / KARAKTER</div>
+            <div class="text-xs font-mono font-semibold text-white">${bottle.temp}</div>
+            ${bottle.matrixSeason ? `<div class="text-[10px] text-slate-400 mt-1">${bottle.matrixSeason}</div>` : ''}
+          </div>
+        </div>
+
+        <!-- Compacte Zwaarte / Kracht Meter -->
+        <div class="mt-3 pt-3 border-t border-white/[0.07]">
+          <div class="flex justify-between text-[11px] font-mono mb-1">
+            <span class="text-slate-400">ZWAARTE &amp; PROJECTIE-GEWICHT</span>
+            <span class="text-amber-300 font-bold">${bottle.sourceDataMissing ? 'Niet opgegeven in Excel' : `${bottle.weight} / 10`}</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div
+              class="h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-500 transition-all duration-300"
+              style="width: ${bottle.sourceDataMissing ? 0 : bottle.weight * 10}%"
+            ></div>
+          </div>
+        </div>
+      `;
+
+      // 4 Layering Tiers
+      const tiers = computeFourTiers(bottle);
+      const tiersEl = document.getElementById('tiersContainer');
+      const clearBtn = document.getElementById('clearLayerBtn');
+      clearBtn.classList.toggle('hidden', !activePairing);
+
+      const palette = {
+        emerald: 'border-emerald-400/30 hover:border-emerald-400/70 bg-emerald-500/[0.05]',
+        cyan: 'border-cyan-400/30 hover:border-cyan-400/70 bg-cyan-500/[0.05]',
+        amber: 'border-amber-400/35 hover:border-amber-400/75 bg-amber-500/[0.06]',
+        purple: 'border-purple-400/30 hover:border-purple-400/70 bg-purple-500/[0.05]'
+      };
+
+      const labelColors = {
+        emerald: 'text-emerald-300',
+        cyan: 'text-cyan-300',
+        amber: 'text-amber-300',
+        purple: 'text-purple-300'
+      };
+
+      tiersEl.innerHTML = tiers.map((t, idx) => {
+        const isSelected = activePairing && activePairing.tier === t.tier;
+        return `
+          <button
+            type="button"
+            onclick="applyPairingTierByIndex(${idx})"
+            class="text-left rounded-xl p-3 border transition flex flex-col justify-between gap-1.5 ${palette[t.color]} ${isSelected ? 'ring-2 ring-amber-400/80' : ''}"
+          >
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] font-mono font-bold ${labelColors[t.color]}">${t.tier}</span>
+              <span class="text-[10px] font-mono text-slate-400">${t.subtitle}</span>
+            </div>
+            <div class="text-xs font-bold text-white truncate">+ ${t.partner.house} ${t.partner.name} <span class="text-[10px] font-mono text-slate-400">(${t.partner.concentration})</span></div>
+            <p class="text-[11px] text-slate-300/90 line-clamp-2 leading-snug">${t.sourceText ? t.sourceText : t.reason}</p>
+          </button>
+        `;
+      }).join('');
+
+      window._currentTiers = tiers;
+
+      // Spray- & Applicatiebox
+      const protoBox = document.getElementById('sprayProtocolBox');
+      if (activePairing) {
+        const p = activePairing.protocol;
+        protoBox.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-semibold">Spray- &amp; Laagvolgorde (${activePairing.tier})</span>
+            <span class="text-[10px] font-mono text-cyan-300">${activePairing.partner.house} ${activePairing.partner.name}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1.5 text-[11px]">
+            <div class="bg-white/[0.03] rounded-lg px-2.5 py-1.5 border border-white/5">
+              <span class="font-mono text-amber-300">1. BASIS (HUID):</span> ${p.sprays1} <strong>${p.first.name}</strong>
+            </div>
+            <div class="bg-white/[0.03] rounded-lg px-2.5 py-1.5 border border-white/5">
+              <span class="font-mono text-cyan-300">2. TOPLAAG (NEK/KLEDING):</span> ${p.sprays2} <strong>${p.second.name}</strong>
+            </div>
+          </div>
+        `;
+      } else {
+        const defaultSprays = bottle.weight >= 8 || bottle.concWeight >= 4 ? '2–3 sprays' : '3–5 sprays';
+        protoBox.innerHTML = `
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-mono text-slate-400">SOLO ADVIES:</span>
+            <span class="font-mono text-amber-300 font-semibold">${defaultSprays} (${bottle.concentration})</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Selecteer hierboven een niveau (<strong>Goed / Beter / Best / Gloednieuw</strong>) om een layering-combi en exacte sprayvolgorde te laden.</p>
+        `;
+      }
+    }
+
+    function applyPairingTierByIndex(idx) {
+      if (window._currentTiers && window._currentTiers[idx]) {
+        applyPairingTier(window._currentTiers[idx]);
+      }
+    }
+
+    function renderAll() {
+      renderQuickBottleBar();
+      updateStageBadges();
+      renderDashboard();
+    }
+
+    // =========================================================================
+    // 4. NIEUWE FLES MODAL
+    // =========================================================================
+    function openAddModal() {
+      const m = document.getElementById('addBottleModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeAddModal() {
+      const m = document.getElementById('addBottleModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function addPresetNote(tag) {
+      const inp = document.getElementById('inpNotes');
+      const cur = inp.value.trim();
+      if (!cur) inp.value = tag;
+      else if (!cur.toLowerCase().includes(tag)) inp.value = cur.replace(/,\s*$/, '') + ', ' + tag;
+    }
+
+    function handleAddBottle(e) {
+      e.preventDefault();
+      const house = document.getElementById('inpHouse').value.trim();
+      const name = document.getElementById('inpName').value.trim();
+      const segment = document.getElementById('inpSegment').value;
+      const concentration = document.getElementById('inpConc').value;
+      const weight = parseInt(document.getElementById('inpWeight').value, 10);
+      const temp = document.getElementById('inpTemp').value;
+      const notes = document.getElementById('inpNotes').value
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean);
+
+      const concWeights = { EDT: 1, EDP: 2, Parfum: 3, Elixir: 4, Extrait: 4 };
+      const finalNotes = notes.length ? notes : ['amber', 'hout'];
+
+      const newBottle = {
+        id: 'custom-' + Date.now(),
+        house,
+        name,
+        segment,
+        concentration,
+        concWeight: concWeights[concentration] || 2,
+        weight,
+        temp,
+        liquidFill: Math.min(0.92, Math.max(0.55, 0.62 + (concWeights[concentration] || 2) * 0.05)),
+        tint: deriveTintFromNotes(finalNotes, temp, concentration),
+        notes: finalNotes
+      };
+
+      bottles.unshift(newBottle);
+      selectedBottleId = newBottle.id;
+      activePairing = null;
+      closeAddModal();
+      document.getElementById('addBottleForm').reset();
+      document.getElementById('inpWeightLabel').textContent = '7';
+      renderAll();
+      showToast(`${house} ${name} in 3D geladen!`);
+    }
+
+    // =========================================================================
+    // 5. PROCEDURELE 3D BOTTLE INSPECTOR & ORBITING NOTE PARTICLES (CANVAS)
+    // =========================================================================
+    const canvas = document.getElementById('bottleCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // Drag / Touch rotatie + klikken op notenbollen
+    canvas.addEventListener('pointerdown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      // Controleer of gebruiker op een 3D notenbol klikt
+      for (const hb of noteHitboxes) {
+        const dx = px - hb.x;
+        const dy = py - hb.y;
+        if (dx * dx + dy * dy <= (hb.r + 6) * (hb.r + 6)) {
+          hoveredNote = hb.note;
+          updateNoteReadout(hb.note);
+          showToast(`Noot: ${hb.note} (${hb.layer})`);
+          return;
+        }
+      }
+
+      isDragging = true;
+      autoRotate = false;
+      const btn = document.getElementById('autoRotateBtn');
+      btn.textContent = '↻ Auto-Rotatie: UIT';
+      btn.className = 'px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[11px] font-mono text-slate-400 transition';
+      dragStartX = px;
+      dragStartY = py;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      if (isDragging) {
+        const dx = px - dragStartX;
+        const dy = py - dragStartY;
+        yawAngle += dx * 0.012;
+        pitchAngle = Math.max(-0.45, Math.min(0.55, pitchAngle + dy * 0.008));
+        dragStartX = px;
+        dragStartY = py;
+        return;
+      }
+
+      // Hover check over notenbollen
+      let found = null;
+      for (const hb of noteHitboxes) {
+        const dx = px - hb.x;
+        const dy = py - hb.y;
+        if (dx * dx + dy * dy <= (hb.r + 5) * (hb.r + 5)) {
+          found = hb.note;
+          break;
+        }
+      }
+      if (found !== hoveredNote) {
+        hoveredNote = found;
+        updateNoteReadout(found);
+        canvas.style.cursor = found ? 'pointer' : 'grab';
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDragging = false;
+    });
+
+    // Tekent een 3D-stijl parfumfles (geroteerde doos + vloeistof + dop + glans) op (cx, cy)
+    function draw3DBottle(cx, cy, scale, yaw, pitch, bottle, isGhost = false) {
+      const w = 78 * scale;
+      const h = 104 * scale;
+      const d = 46 * scale;
+      const capH = 28 * scale;
+
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const cosP = Math.cos(pitch);
+      const sinP = Math.sin(pitch);
+
+      // 3D -> 2D projectie rond (cx, cy)
+      function proj(x, y, z) {
+        const rx = x * cosY - z * sinY;
+        const rz = x * sinY + z * cosY;
+        const ry = y * cosP - rz * sinP;
+        const finalZ = y * sinP + rz * cosP;
+        const persp = 420 / (420 + finalZ);
+        return {
+          x: cx + rx * persp,
+          y: cy + ry * persp,
+          z: finalZ
+        };
+      }
+
+      // Bereken zichtbare zijvlakken van het glaslichaam (y van -h/2 tot +h/2)
+      const hw = w / 2;
+      const hh = h / 2;
+      const hd = d / 2;
+
+      const corners = [
+        proj(-hw, -hh, -hd), // 0 top-back-left
+        proj(hw, -hh, -hd),  // 1 top-back-right
+        proj(hw, -hh, hd),   // 2 top-front-right
+        proj(-hw, -hh, hd),  // 3 top-front-left
+        proj(-hw, hh, -hd),  // 4 bot-back-left
+        proj(hw, hh, -hd),   // 5 bot-back-right
+        proj(hw, hh, hd),    // 6 bot-front-right
+        proj(-hw, hh, hd)    // 7 bot-front-left
+      ];
+
+      ctx.save();
+      if (isGhost) {
+        ctx.globalAlpha = 0.42;
+      }
+
+      // Vloeistofniveau binnenin (van bodem hh omhoog)
+      const fillRatio = Math.max(0.2, Math.min(0.92, bottle.liquidFill || 0.75));
+      const liqTopY = hh - h * fillRatio;
+      const pad = 4 * scale;
+      const lhw = hw - pad;
+      const lhd = hd - pad;
+
+      const liqCorners = [
+        proj(-lhw, liqTopY, -lhd),
+        proj(lhw, liqTopY, -lhd),
+        proj(lhw, liqTopY, lhd),
+        proj(-lhw, liqTopY, lhd),
+        proj(-lhw, hh - pad, -lhd),
+        proj(lhw, hh - pad, -lhd),
+        proj(lhw, hh - pad, lhd),
+        proj(-lhw, hh - pad, lhd)
+      ];
+
+      // Achterste vloeistofvlak
+      ctx.fillStyle = bottle.tint;
+      ctx.globalAlpha = isGhost ? 0.22 : 0.55;
+      ctx.beginPath();
+      ctx.moveTo(liqCorners[4].x, liqCorners[4].y);
+      ctx.lineTo(liqCorners[5].x, liqCorners[5].y);
+      ctx.lineTo(liqCorners[1].x, liqCorners[1].y);
+      ctx.lineTo(liqCorners[0].x, liqCorners[0].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Voorste vloeistofvlak met gradient
+      const grad = ctx.createLinearGradient(0, liqTopY + cy, 0, hh + cy);
+      grad.addColorStop(0, bottle.tint);
+      grad.addColorStop(1, '#090A0F');
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = isGhost ? 0.3 : 0.78;
+      ctx.beginPath();
+      ctx.moveTo(liqCorners[7].x, liqCorners[7].y);
+      ctx.lineTo(liqCorners[6].x, liqCorners[6].y);
+      ctx.lineTo(liqCorners[2].x, liqCorners[2].y);
+      ctx.lineTo(liqCorners[3].x, liqCorners[3].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bovenste vloeistof-meniscus
+      ctx.fillStyle = bottle.tint;
+      ctx.globalAlpha = isGhost ? 0.35 : 0.9;
+      ctx.beginPath();
+      ctx.moveTo(liqCorners[0].x, liqCorners[0].y);
+      ctx.lineTo(liqCorners[1].x, liqCorners[1].y);
+      ctx.lineTo(liqCorners[2].x, liqCorners[2].y);
+      ctx.lineTo(liqCorners[3].x, liqCorners[3].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glas-omtrek & specular highlights
+      ctx.globalAlpha = isGhost ? 0.45 : 0.92;
+      ctx.strokeStyle = isGhost ? 'rgba(103, 232, 249, 0.55)' : 'rgba(226, 232, 240, 0.42)';
+      ctx.lineWidth = 1.4 * scale;
+
+      const drawQuad = (a, b, c, dIdx, fillStyle) => {
+        ctx.beginPath();
+        ctx.moveTo(corners[a].x, corners[a].y);
+        ctx.lineTo(corners[b].x, corners[b].y);
+        ctx.lineTo(corners[c].x, corners[c].y);
+        ctx.lineTo(corners[dIdx].x, corners[dIdx].y);
+        ctx.closePath();
+        if (fillStyle) {
+          ctx.fillStyle = fillStyle;
+          ctx.fill();
+        }
+        ctx.stroke();
+      };
+
+      // Voorvlak glasreflectie
+      drawQuad(3, 2, 6, 7, 'rgba(255, 255, 255, 0.05)');
+      // Bovenkant glas
+      drawQuad(0, 1, 2, 3, 'rgba(255, 255, 255, 0.08)');
+
+      // Verticale glas-glansstreep
+      const sheenTop = proj(-hw * 0.45, -hh + 6 * scale, hd);
+      const sheenBot = proj(-hw * 0.45, hh - 6 * scale, hd);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 2.5 * scale;
+      ctx.beginPath();
+      ctx.moveTo(sheenTop.x, sheenTop.y);
+      ctx.lineTo(sheenBot.x, sheenBot.y);
+      ctx.stroke();
+
+      // Spray-collar + Dop bovenop fles
+      const collarTop = -hh - 6 * scale;
+      const capBot = -hh - 6 * scale;
+      const capTop = capBot - capH;
+      const chw = w * 0.24;
+      const chd = d * 0.24;
+
+      const capPts = [
+        proj(-chw, capTop, -chd),
+        proj(chw, capTop, -chd),
+        proj(chw, capTop, chd),
+        proj(-chw, capTop, chd),
+        proj(-chw, capBot, -chd),
+        proj(chw, capBot, -chd),
+        proj(chw, capBot, chd),
+        proj(-chw, capBot, chd)
+      ];
+
+      ctx.fillStyle = isGhost ? '#164E63' : '#1E2433';
+      ctx.strokeStyle = isGhost ? 'rgba(103, 232, 249, 0.5)' : 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = 1.2 * scale;
+
+      // Dop voorvlak & bovenkant
+      ctx.beginPath();
+      ctx.moveTo(capPts[7].x, capPts[7].y);
+      ctx.lineTo(capPts[6].x, capPts[6].y);
+      ctx.lineTo(capPts[2].x, capPts[2].y);
+      ctx.lineTo(capPts[3].x, capPts[3].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(capPts[0].x, capPts[0].y);
+      ctx.lineTo(capPts[1].x, capPts[1].y);
+      ctx.lineTo(capPts[2].x, capPts[2].y);
+      ctx.lineTo(capPts[3].x, capPts[3].y);
+      ctx.closePath();
+      ctx.fillStyle = isGhost ? '#0E7490' : '#334155';
+      ctx.fill();
+      ctx.stroke();
+
+      // Concentratie-label op voorzijde van het 3D flesje
+      if (!isGhost) {
+        const labelCenter = proj(0, 8 * scale, hd + 1);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.font = `bold ${Math.max(9, Math.round(10 * scale))}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText(bottle.concentration, labelCenter.x, labelCenter.y);
+      }
+
+      ctx.restore();
+    }
+
+    function renderLoop() {
+      animTime += 0.016;
+      if (autoRotate && !isDragging) {
+        yawAngle += 0.008;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Subtiele achtergrond-gloei op basis van actieve fleskleur
+      const bottle = bottles.find(b => b.id === selectedBottleId) || bottles[0];
+      const cx = activePairing && showLayerGhost ? width * 0.43 : width * 0.5;
+      const cy = height * 0.54;
+
+      const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(width, height) * 0.52);
+      glow.addColorStop(0, `${bottle.tint}26`);
+      glow.addColorStop(0.55, 'rgba(245, 158, 11, 0.04)');
+      glow.addColorStop(1, 'rgba(7, 9, 14, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtiel vloer-grid / schaduwring onder het 3D flesje
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 68, 86, 22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Zwevende noten-nodes op de achtergrond (met parallax & zachte baan)
+      const displayNotes = activePairing
+        ? [...new Set([...bottle.notes, ...activePairing.partner.notes])].slice(0, 8)
+        : bottle.notes.slice(0, 7);
+
+      noteHitboxes = [];
+      displayNotes.forEach((n, idx) => {
+        const meta = getNoteMeta(n, idx);
+        const total = displayNotes.length;
+        const baseAngle = (idx / total) * Math.PI * 2 + animTime * 0.28 + yawAngle * 0.35;
+        const radiusX = width * 0.34;
+        const radiusY = height * 0.28;
+        const bobY = Math.sin(animTime * 1.6 + idx * 1.1) * 7;
+
+        const nx = width * 0.5 + Math.cos(baseAngle) * radiusX;
+        const ny = height * 0.5 + Math.sin(baseAngle) * radiusY * 0.65 + bobY;
+        const isHovered = hoveredNote === n;
+        const r = isHovered ? 15 : 11.5;
+
+        noteHitboxes.push({ x: nx, y: ny, r, note: n, layer: meta.layer });
+
+        // Zachte verbindingslijn naar het centrum
+        ctx.save();
+        ctx.strokeStyle = isHovered ? `${meta.color}88` : 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = isHovered ? 1.4 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+
+        // Noot-bol
+        ctx.fillStyle = `${meta.color}28`;
+        ctx.strokeStyle = isHovered ? '#FFFFFF' : meta.color;
+        ctx.lineWidth = isHovered ? 2 : 1.3;
+        ctx.beginPath();
+        ctx.arc(nx, ny, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Emoji / glyph
+        ctx.font = `${isHovered ? 13 : 11}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(meta.glyph, nx, ny + 0.5);
+
+        // Label naast de bol
+        ctx.font = `${isHovered ? 'bold ' : ''}10px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isHovered ? '#FFFFFF' : 'rgba(226, 232, 240, 0.78)';
+        ctx.fillText(n, nx, ny + r + 10);
+        ctx.restore();
+      });
+
+      // Optionele tweede layering-fles (ghost/preview) rechtsachter
+      if (activePairing && showLayerGhost) {
+        draw3DBottle(
+          width * 0.67,
+          height * 0.57 + Math.sin(animTime * 1.5) * 3,
+          0.78,
+          -yawAngle * 0.85,
+          pitchAngle,
+          activePairing.partner,
+          true
+        );
+      }
+
+      // Hoofd 3D flesje
+      draw3DBottle(
+        cx,
+        cy + Math.cos(animTime * 1.5) * 2.5,
+        1.05,
+        yawAngle,
+        pitchAngle,
+        bottle,
+        false
+      );
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // =========================================================================
+    // 6. START
+    // =========================================================================
+    window.onload = function () {
+      resizeCanvas();
+      renderAll();
+      renderLoop();
+    };
+  </script>
+</body>
+</html>

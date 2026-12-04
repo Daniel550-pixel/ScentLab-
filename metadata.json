@@ -1,0 +1,6 @@
+{
+  "name": "SCENTLAB",
+  "description": "3D Perfume Intelligence & Layering Laboratory met geïntegreerde Excel-matrix, concentratie-analyse, sprayprotocollen en AI-layeringbeoordeling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

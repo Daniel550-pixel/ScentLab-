@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="nl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCENTLAB // Layering & Concentratie Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#090A0F',
+            panel: '#11131B',
+            panelLight: '#171A24',
+            gold: '#D4AF37',
+            goldSoft: '#F3D06B',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #090A0F;
+      color: #E2E8F0;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Custom scrollbar for dark laboratory look */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090A0F;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #262B3D;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #D4AF37;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(23, 26, 36, 0.85), rgba(13, 15, 22, 0.92));
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .gold-glow {
+      box-shadow: 0 0 24px rgba(212, 175, 55, 0.12);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- TOP NAVIGATION / HEADER -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-[#090A0F]/90 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400/20 to-amber-600/10 border border-amber-400/40 flex items-center justify-center text-amber-400 font-mono font-bold text-lg shadow-inner">
+          SL
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">SCENTLAB <span class="text-amber-400 font-mono text-xs sm:text-sm font-normal">// LAYERING ENGINE</span></h1>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Concentratie-, Segment- &amp; Notenmatrix voor Designer, Niche &amp; Dupes</p>
+        </div>
+      </div>
+
+      <!-- Telemetry Stats + Action Buttons -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div class="hidden lg:flex items-center gap-4 px-3.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/10 text-xs font-mono">
+          <div>
+            <span class="text-slate-500">DATABASE:</span>
+            <span id="statTotal" class="text-white font-semibold">0</span>
+          </div>
+          <div class="w-px h-3.5 bg-white/10"></div>
+          <div>
+            <span class="text-slate-500">MIJN COLLECTIE:</span>
+            <span id="statOwned" class="text-amber-400 font-semibold">0</span>
+          </div>
+          <div class="w-px h-3.5 bg-white/10"></div>
+          <div>
+            <span class="text-slate-500">MOGELIJKE COMBI'S:</span>
+            <span id="statCombos" class="text-emerald-400 font-semibold">0</span>
+          </div>
+        </div>
+
+        <button onclick="openSandboxModal()" class="px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-slate-200 transition flex items-center gap-1.5">
+          <span>⚗️</span>
+          <span>Eigen Combi Tester</span>
+        </button>
+
+        <button onclick="exportDatabaseCSV()" class="px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-slate-300 transition hidden sm:flex items-center gap-1.5" title="Exporteer volledige database naar CSV">
+          <span>📥</span>
+          <span>Export CSV</span>
+        </button>
+
+        <button onclick="openAddModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-semibold text-xs shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5">
+          <span class="text-sm leading-none font-bold">+</span>
+          <span>Nieuwe Fles</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- LEFT COLUMN: CATALOGUS & FILTERS (4 cols on lg) -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+      <div class="glass-card rounded-2xl p-4 flex flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-slate-400">Parfum Catalogus</h2>
+          <button onclick="resetDatabase()" class="text-[11px] text-slate-500 hover:text-amber-400 transition font-mono">Reset standaard</button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Zoek huis, parfum of noot (bijv. kers, oud, leer)..."
+            oninput="renderCatalog()"
+            class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400/60 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition"
+          />
+          <span class="absolute left-3 top-2.5 text-slate-500 text-sm">🔍</span>
+        </div>
+
+        <!-- Segment Filter Pills -->
+        <div class="flex flex-wrap gap-1.5" id="segmentFilters">
+          <button data-seg="Alle" onclick="setSegmentFilter('Alle')" class="seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-400/40">Alle</button>
+          <button data-seg="Mijn Collectie" onclick="setSegmentFilter('Mijn Collectie')" class="seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] text-slate-400 border border-white/10 hover:text-white">★ Mijn Collectie</button>
+          <button data-seg="Designer" onclick="setSegmentFilter('Designer')" class="seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] text-slate-400 border border-white/10 hover:text-white">Designer</button>
+          <button data-seg="Niche" onclick="setSegmentFilter('Niche')" class="seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] text-slate-400 border border-white/10 hover:text-white">Niche</button>
+          <button data-seg="Kleine Niche" onclick="setSegmentFilter('Kleine Niche')" class="seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] text-slate-400 border border-white/10 hover:text-white">Kleine Niche</button>
+          <button data-seg="Arabisch / Dupe" onclick="setSegmentFilter('Arabisch / Dupe')" class="seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] text-slate-400 border border-white/10 hover:text-white">Arabisch / Dupe</button>
+        </div>
+
+        <!-- Concentration Filter Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1" id="concFilters">
+          <span class="text-[11px] font-mono text-slate-500 mr-1">CONC:</span>
+          <button data-conc="Alle" onclick="setConcFilter('Alle')" class="conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/15 text-white">Alle</button>
+          <button data-conc="EDT" onclick="setConcFilter('EDT')" class="conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.03] text-slate-400 hover:text-white">EDT</button>
+          <button data-conc="EDP" onclick="setConcFilter('EDP')" class="conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.03] text-slate-400 hover:text-white">EDP</button>
+          <button data-conc="Parfum" onclick="setConcFilter('Parfum')" class="conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.03] text-slate-400 hover:text-white">Parfum</button>
+          <button data-conc="Elixir" onclick="setConcFilter('Elixir')" class="conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.03] text-slate-400 hover:text-white">Elixir</button>
+          <button data-conc="Extrait" onclick="setConcFilter('Extrait')" class="conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.03] text-slate-400 hover:text-white">Extrait</button>
+        </div>
+      </div>
+
+      <!-- Bottle List -->
+      <div id="bottleList" class="flex flex-col gap-2 max-h-[68vh] overflow-y-auto pr-1">
+        <!-- Populated dynamically -->
+      </div>
+    </aside>
+
+    <!-- RIGHT COLUMN: ACTIVE BOTTLE TELEMETRY & 4-TIER LAYERING MATRIX (8 cols on lg) -->
+    <section class="lg:col-span-8 flex flex-col gap-5">
+
+      <!-- Selected Bottle Telemetry Card -->
+      <div id="activeBottleHeader" class="glass-card gold-glow rounded-2xl p-5 sm:p-6">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Filter option for Layering Partners -->
+      <div class="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div>
+          <h3 class="text-sm font-semibold text-white tracking-wide flex items-center gap-2">
+            <span>AUTOMATISCHE LAYERING MATRIX</span>
+            <span class="text-xs font-mono text-amber-400 bg-amber-400/10 border border-amber-400/30 px-2 py-0.5 rounded-md">4 NIVEAUS</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">Berekend op concentratie-gewicht, notenoverlap, brugnoten en temperatuurcontrast.</p>
+        </div>
+
+        <label class="flex items-center gap-2 cursor-pointer bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 px-3 py-1.5 rounded-xl text-xs text-slate-300 select-none transition">
+          <input id="onlyOwnedPartners" type="checkbox" onchange="renderActiveBottle()" class="accent-amber-500 rounded cursor-pointer" />
+          <span>Alleen combineren met <strong class="text-amber-400">Mijn Collectie</strong></span>
+        </label>
+      </div>
+
+      <!-- 4 Tier Cards Grid (GOED / BETER / BEST / GLOEDNIEUW) -->
+      <div id="tierGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Concentration & Layering Protocol Reference Bar -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 border border-white/10">
+        <div class="flex items-center justify-between mb-3">
+          <h4 class="text-xs font-mono uppercase tracking-wider text-amber-400">Concentratie- &amp; Applicatieprotocol</h4>
+          <span class="text-[11px] font-mono text-slate-500">SCENTLAB SYSTEMATIEK</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-white/[0.02] border border-white/5">
+            <div class="font-semibold text-slate-200 mb-1">1. Zwaarste eerst (Laag 1)</div>
+            <p class="text-slate-400 leading-relaxed">Breng <span class="text-amber-300 font-mono">Extrait / Elixir</span> of hoge zwaarte altijd direct op de huid (borst/sleutelbeen) aan met max. 1–2 sprays.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-white/[0.02] border border-white/5">
+            <div class="font-semibold text-slate-200 mb-1">2. Lichtste erboven (Laag 2)</div>
+            <p class="text-slate-400 leading-relaxed">Zet <span class="text-cyan-300 font-mono">EDT / frisse EDP</span> daarna op hals, schouders of kleding voor lucht, projectie en een heldere opening.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-white/[0.02] border border-white/5">
+            <div class="font-semibold text-slate-200 mb-1">3. Kruisbestuiving</div>
+            <p class="text-slate-400 leading-relaxed"><span class="text-emerald-300 font-mono">Dupe + Niche</span> verlengt dure milliliters; <span class="text-purple-300 font-mono">Niche + Designer</span> voegt leer, rook of iris toe aan draagbare bases.</p>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODAL 1: NIEUWE FLES TOEVOEGEN -->
+  <div id="addModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="glass-card border border-amber-400/30 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <div>
+          <h3 class="text-base font-bold text-white">+ Nieuwe Fles Toevoegen</h3>
+          <p class="text-xs text-slate-400">Voeg elk huis of kleine niche-parfumerie toe aan de engine.</p>
+        </div>
+        <button onclick="closeAddModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center">✕</button>
+      </div>
+
+      <form id="addBottleForm" onsubmit="handleAddBottle(event)" class="mt-4 flex flex-col gap-3.5 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Parfumhuis *</label>
+            <input id="newHouse" type="text" required placeholder="bijv. Orto Parisi, Lattafa, Dior" class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400 rounded-xl px-3 py-2 text-white outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Parfumnaam *</label>
+            <input id="newName" type="text" required placeholder="bijv. Terroni, Khamrah" class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400 rounded-xl px-3 py-2 text-white outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Segment</label>
+            <select id="newSegment" class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400 rounded-xl px-3 py-2 text-white outline-none">
+              <option value="Designer">Designer</option>
+              <option value="Niche">Niche</option>
+              <option value="Kleine Niche">Kleine Niche</option>
+              <option value="Arabisch / Dupe">Arabisch / Dupe / Boutique</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Concentratie</label>
+            <select id="newConc" class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400 rounded-xl px-3 py-2 text-white outline-none">
+              <option value="EDT">EDT (Eau de Toilette)</option>
+              <option value="EDP" selected>EDP (Eau de Parfum)</option>
+              <option value="Parfum">Parfum</option>
+              <option value="Elixir">Elixir</option>
+              <option value="Extrait">Extrait de Parfum</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Zwaarte (1 = ultralicht, 10 = zwaar): <span id="heavinessVal" class="text-amber-400 font-bold">6</span></label>
+            <input id="newHeaviness" type="range" min="1" max="10" value="6" oninput="document.getElementById('heavinessVal').textContent=this.value" class="w-full accent-amber-500 mt-1.5" />
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Temperatuurprofiel</label>
+            <select id="newTemp" class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400 rounded-xl px-3 py-2 text-white outline-none">
+              <option value="Fris">Fris / Citrus / Groen</option>
+              <option value="Gebalanceerd">Gebalanceerd / Allround</option>
+              <option value="Warm" selected>Warm / Kruidig / Zoet</option>
+              <option value="Donker">Donker / Rokerig / Harsachtig</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-mono text-slate-400 mb-1">Geurnoten (kommagescheiden) *</label>
+          <input id="newNotes" type="text" required placeholder="bijv. ananas, leer, vanille, kaneel, oud" class="w-full bg-[#0B0D13] border border-white/10 focus:border-amber-400 rounded-xl px-3 py-2 text-white outline-none" />
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <span class="text-[11px] text-slate-500">Snel toevoegen:</span>
+            <button type="button" onclick="appendNoteTag('ananas')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ ananas</button>
+            <button type="button" onclick="appendNoteTag('vanille')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ vanille</button>
+            <button type="button" onclick="appendNoteTag('leer')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ leer</button>
+            <button type="button" onclick="appendNoteTag('oud')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ oud</button>
+            <button type="button" onclick="appendNoteTag('kaneel')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ kaneel</button>
+            <button type="button" onclick="appendNoteTag('kers')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ kers</button>
+            <button type="button" onclick="appendNoteTag('bergamot')" class="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 text-slate-300">+ bergamot</button>
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 cursor-pointer mt-1">
+          <input id="newOwned" type="checkbox" checked class="accent-amber-500 w-4 h-4 rounded" />
+          <span class="text-xs text-slate-200">Direct toevoegen aan <strong>Mijn Collectie</strong></span>
+        </label>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-white/10">
+          <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-slate-300">Annuleren</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs">Opslaan &amp; Matrix Berekenen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: EIGEN COMBI TESTER (SANDBOX MIXER) -->
+  <div id="sandboxModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="glass-card border border-cyan-400/30 rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <span>⚗️ Eigen Combi Tester</span>
+            <span class="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 px-2 py-0.5 rounded">SANDBOX</span>
+          </h3>
+          <p class="text-xs text-slate-400">Test elke willekeurige combinatie van twee flessen uit de database.</p>
+        </div>
+        <button onclick="closeSandboxModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-mono text-slate-400 mb-1">FLES A</label>
+          <select id="sandboxSelectA" onchange="evaluateSandbox()" class="w-full bg-[#0B0D13] border border-white/10 focus:border-cyan-400 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-400 mb-1">FLES B</label>
+          <select id="sandboxSelectB" onchange="evaluateSandbox()" class="w-full bg-[#0B0D13] border border-white/10 focus:border-cyan-400 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
+        </div>
+      </div>
+
+      <div id="sandboxResult" class="mt-4">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 border border-amber-400/40 text-xs text-amber-200 shadow-xl font-medium"></div>
+
+  <script>
+    // =========================================================================
+    // 1. STANDAARD PARFUM DATABASE (40+ FLESSEN: DESIGNER, NICHE, KLEINE NICHE, DUPES)
+    // =========================================================================
+    const DEFAULT_FRAGRANCES = [
+      // --- HUIDIGE COLLECTIE VAN DE GEBRUIKER (owned: true) ---
+      { id: 'larive-heroic', name: 'Heroic Man', house: 'La Rive', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['kastanje', 'vanille', 'kardemom', 'roze peper', 'amber'], season: 'Herfst / Winter', owned: true },
+      { id: 'larive-extreme', name: 'Extreme Story', house: 'La Rive', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 4, temp: 'Fris', notes: ['bergamot', 'peper', 'ambroxan', 'lavendel', 'cederhout'], season: 'Lente / Zomer / Allround', owned: true },
+      { id: 'boss-limited', name: 'Boss Bottled Limited / Collector', house: 'Hugo Boss', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 6, temp: 'Warm', notes: ['appel', 'kaneel', 'sandelhout', 'vanille', 'hout'], season: 'Herfst / Winter', owned: true },
+      { id: 'coach-green', name: 'Coach Green', house: 'Coach', segment: 'Designer', concentration: 'EDT', concWeight: 1, heaviness: 3, temp: 'Fris', notes: ['kiwi', 'bergamot', 'rozemarijn', 'cederhout', 'eikenmos'], season: 'Lente / Zomer', owned: true },
+
+      // --- DIOR ---
+      { id: 'dior-sauvage-edt', name: 'Sauvage EDT', house: 'Dior', segment: 'Designer', concentration: 'EDT', concWeight: 1, heaviness: 4, temp: 'Fris', notes: ['bergamot', 'peper', 'ambroxan', 'lavendel', 'cederhout'], season: 'Allround / Lente / Zomer', owned: false },
+      { id: 'dior-sauvage-edp', name: 'Sauvage EDP', house: 'Dior', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 6, temp: 'Gebalanceerd', notes: ['bergamot', 'steranijs', 'nootmuskaat', 'ambroxan', 'vanille'], season: 'Herfst / Allround', owned: false },
+      { id: 'dior-sauvage-elixir', name: 'Sauvage Elixir', house: 'Dior', segment: 'Designer', concentration: 'Elixir', concWeight: 4, heaviness: 9, temp: 'Donker', notes: ['kaneel', 'nootmuskaat', 'kardemom', 'grapefruit', 'zoethout', 'sandelhout'], season: 'Winter / Avond', owned: false },
+      { id: 'dior-homme-intense', name: 'Dior Homme Intense', house: 'Dior', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['iris', 'peer', 'ambrette', 'cederhout', 'vetiver'], season: 'Herfst / Winter', owned: false },
+
+      // --- JEAN PAUL GAULTIER ---
+      { id: 'jpg-lemale-edt', name: 'Le Male EDT', house: 'Jean Paul Gaultier', segment: 'Designer', concentration: 'EDT', concWeight: 1, heaviness: 5, temp: 'Gebalanceerd', notes: ['munt', 'lavendel', 'vanille', 'kaneel', 'kardemom'], season: 'Lente / Herfst', owned: false },
+      { id: 'jpg-lemale-leparfum', name: 'Le Male Le Parfum', house: 'Jean Paul Gaultier', segment: 'Designer', concentration: 'Parfum', concWeight: 3, heaviness: 7, temp: 'Warm', notes: ['kardemom', 'iris', 'lavendel', 'vanille', 'hout'], season: 'Herfst / Winter', owned: false },
+      { id: 'jpg-lemale-elixir', name: 'Le Male Elixir', house: 'Jean Paul Gaultier', segment: 'Designer', concentration: 'Elixir', concWeight: 4, heaviness: 9, temp: 'Warm', notes: ['honing', 'tabak', 'vanille', 'munt', 'tonkaboon'], season: 'Winter / Uitgaan', owned: false },
+      { id: 'jpg-ultramale', name: 'Ultra Male', house: 'Jean Paul Gaultier', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['peer', 'kaneel', 'zwarte vanille', 'munt', 'amber'], season: 'Herfst / Winter / Club', owned: false },
+
+      // --- EMPORIO ARMANI ---
+      { id: 'armani-swy-edt', name: 'Stronger With You EDT', house: 'Emporio Armani', segment: 'Designer', concentration: 'EDT', concWeight: 1, heaviness: 6, temp: 'Warm', notes: ['kastanje', 'kardemom', 'roze peper', 'vanille', 'salie'], season: 'Herfst / Winter', owned: false },
+      { id: 'armani-swy-intensely', name: 'Stronger With You Intensely', house: 'Emporio Armani', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['kaneel', 'kastanje', 'toffee', 'vanille', 'amber'], season: 'Winter / Avond', owned: false },
+      { id: 'armani-swy-oud', name: 'Stronger With You Oud', house: 'Emporio Armani', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Donker', notes: ['oud', 'lavendel', 'vanille', 'kastanje', 'leer'], season: 'Winter', owned: false },
+
+      // --- CAROLINA HERRERA ---
+      { id: 'ch-badboy-leparfum', name: 'Bad Boy Le Parfum', house: 'Carolina Herrera', segment: 'Designer', concentration: 'Parfum', concWeight: 3, heaviness: 7, temp: 'Donker', notes: ['grapefruit', 'hennep', 'zwarte peper', 'leer', 'vetiver'], season: 'Herfst / Avond', owned: false },
+      { id: 'ch-badboy-cobalt', name: 'Bad Boy Cobalt Elixir', house: 'Carolina Herrera', segment: 'Designer', concentration: 'Elixir', concWeight: 4, heaviness: 8, temp: 'Gebalanceerd', notes: ['salie', 'zwarte peper', 'pruim', 'truffel', 'vanille', 'hout'], season: 'Herfst / Winter', owned: false },
+
+      // --- CHANEL, YSL, PRADA, LOUIS VUITTON ---
+      { id: 'chanel-bdc-edt', name: 'Bleu de Chanel EDT', house: 'Chanel', segment: 'Designer', concentration: 'EDT', concWeight: 1, heaviness: 4, temp: 'Fris', notes: ['citroen', 'grapefruit', 'gember', 'wierook', 'cederhout'], season: 'Allround / Kantoor', owned: false },
+      { id: 'chanel-bdc-parfum', name: 'Bleu de Chanel Parfum', house: 'Chanel', segment: 'Designer', concentration: 'Parfum', concWeight: 3, heaviness: 6, temp: 'Gebalanceerd', notes: ['citroenschil', 'lavendel', 'sandelhout', 'cederhout', 'amber'], season: 'Allround / Avond', owned: false },
+      { id: 'ysl-y-edp', name: 'Y Eau de Parfum', house: 'Yves Saint Laurent', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 5, temp: 'Fris', notes: ['appel', 'gember', 'salie', 'jeneverbes', 'amberhout'], season: 'Lente / Zomer / Herfst', owned: false },
+      { id: 'ysl-lanuit', name: "La Nuit de L'Homme EDT", house: 'Yves Saint Laurent', segment: 'Designer', concentration: 'EDT', concWeight: 1, heaviness: 5, temp: 'Warm', notes: ['kardemom', 'lavendel', 'cederhout', 'vetiver'], season: 'Avond / Date', owned: false },
+      { id: 'prada-lhomme-intense', name: "Prada L'Homme Intense", house: 'Prada', segment: 'Designer', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Donker', notes: ['iris', 'amber', 'leer', 'tonkaboon', 'patchouli'], season: 'Herfst / Winter', owned: false },
+      { id: 'lv-imagination', name: 'Imagination', house: 'Louis Vuitton', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 3, temp: 'Fris', notes: ['citroen', 'bergamot', 'gember', 'zwarte thee', 'kaneel', 'ambroxan'], season: 'Lente / Zomer', owned: false },
+      { id: 'lv-ombre-nomade', name: 'Ombre Nomade', house: 'Louis Vuitton', segment: 'Niche', concentration: 'Parfum', concWeight: 3, heaviness: 10, temp: 'Donker', notes: ['oud', 'wierook', 'roos', 'framboos', 'saffraan', 'leer'], season: 'Diepe Winter', owned: false },
+
+      // --- TOM FORD, CREED, PARFUMS DE MARLY ---
+      { id: 'tf-ombre-leather', name: 'Ombré Leather Parfum', house: 'Tom Ford', segment: 'Niche', concentration: 'Parfum', concWeight: 3, heaviness: 8, temp: 'Donker', notes: ['leer', 'viooltjesblad', 'kardemom', 'cederhout', 'tabak'], season: 'Herfst / Winter', owned: false },
+      { id: 'tf-tobacco-vanille', name: 'Tobacco Vanille', house: 'Tom Ford', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 9, temp: 'Warm', notes: ['tabak', 'vanille', 'cacao', 'gedroogd fruit', 'kruiden'], season: 'Winter', owned: false },
+      { id: 'tf-oud-wood', name: 'Oud Wood', house: 'Tom Ford', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 6, temp: 'Gebalanceerd', notes: ['oud', 'sandelhout', 'kardemom', 'vetiver', 'vanille'], season: 'Herfst / Winter', owned: false },
+      { id: 'tf-lost-cherry', name: 'Lost Cherry', house: 'Tom Ford', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['kers', 'amandel', 'kaneel', 'tonkaboon', 'sandelhout'], season: 'Herfst / Avond', owned: false },
+      { id: 'creed-aventus', name: 'Aventus', house: 'Creed', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 5, temp: 'Fris', notes: ['ananas', 'bergamot', 'appel', 'berk', 'eikenmos', 'ambergris'], season: 'Lente / Zomer / Herfst', owned: false },
+      { id: 'pdm-layton', name: 'Layton', house: 'Parfums de Marly', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['appel', 'kardemom', 'vanille', 'peper', 'sandelhout'], season: 'Herfst / Winter', owned: false },
+      { id: 'pdm-herod', name: 'Herod', house: 'Parfums de Marly', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['tabak', 'kaneel', 'vanille', 'wierook', 'cederhout'], season: 'Winter', owned: false },
+      { id: 'pdm-althair', name: 'Althaïr', house: 'Parfums de Marly', segment: 'Niche', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['vanille', 'kaneel', 'kardemom', 'oranjebloesem', 'praline', 'amber'], season: 'Herfst / Winter', owned: false },
+
+      // --- KLEINE NICHE (MANCERA, NISHANE, INITIO, XERJOFF, ORTO PARISI, NASOMATTO) ---
+      { id: 'mancera-cedrat-boise', name: 'Cedrat Boise', house: 'Mancera', segment: 'Kleine Niche', concentration: 'EDP', concWeight: 2, heaviness: 5, temp: 'Fris', notes: ['citroen', 'zwarte bes', 'bergamot', 'leer', 'cederhout', 'eikenmos'], season: 'Lente / Zomer / Herfst', owned: false },
+      { id: 'mancera-red-tobacco', name: 'Red Tobacco', house: 'Mancera', segment: 'Kleine Niche', concentration: 'EDP', concWeight: 2, heaviness: 10, temp: 'Donker', notes: ['kaneel', 'tabak', 'oud', 'wierook', 'saffraan', 'appel', 'vanille'], season: 'Diepe Winter', owned: false },
+      { id: 'nishane-hacivat', name: 'Hacivat', house: 'Nishane', segment: 'Kleine Niche', concentration: 'Extrait', concWeight: 4, heaviness: 7, temp: 'Fris', notes: ['ananas', 'grapefruit', 'bergamot', 'eikenmos', 'cederhout', 'patchouli'], season: 'Lente / Zomer / Herfst', owned: false },
+      { id: 'nishane-ani', name: 'Ani', house: 'Nishane', segment: 'Kleine Niche', concentration: 'Extrait', concWeight: 4, heaviness: 8, temp: 'Warm', notes: ['gember', 'bergamot', 'kardemom', 'vanille', 'zwarte bes', 'sandelhout'], season: 'Herfst / Winter', owned: false },
+      { id: 'initio-side-effect', name: 'Side Effect', house: 'Initio Parfums Privés', segment: 'Kleine Niche', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['rum', 'tabak', 'vanille', 'kaneel', 'saffraan'], season: 'Herfst / Winter / Avond', owned: false },
+      { id: 'initio-ofg', name: 'Oud for Greatness', house: 'Initio Parfums Privés', segment: 'Kleine Niche', concentration: 'EDP', concWeight: 2, heaviness: 9, temp: 'Donker', notes: ['oud', 'saffraan', 'nootmuskaat', 'lavendel', 'patchouli'], season: 'Winter / Statement', owned: false },
+      { id: 'xerjoff-naxos', name: 'XJ 1861 Naxos', house: 'Xerjoff', segment: 'Kleine Niche', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['honing', 'tabak', 'lavendel', 'bergamot', 'kaneel', 'vanille'], season: 'Herfst / Winter', owned: false },
+      { id: 'orto-megamare', name: 'Megamare', house: 'Orto Parisi', segment: 'Kleine Niche', concentration: 'Parfum', concWeight: 3, heaviness: 8, temp: 'Fris', notes: ['zeezout', 'zeewier', 'ambroxan', 'bergamot', 'cederhout'], season: 'Zomer / Beastmode', owned: false },
+      { id: 'nasomatto-afgano', name: 'Black Afgano', house: 'Nasomatto', segment: 'Kleine Niche', concentration: 'Extrait', concWeight: 4, heaviness: 10, temp: 'Donker', notes: ['hennep', 'wierook', 'oud', 'koffie', 'tabak', 'hars'], season: 'Diepe Winter', owned: false },
+
+      // --- ARABISCH / DUPE / BOUTIQUE (AFNAN, LATTAFA, RASASI, ARMAF, HOUSE OF THEOM) ---
+      { id: 'afnan-supremacy-ce', name: "Supremacy Collector's Edition", house: 'Afnan', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 6, temp: 'Gebalanceerd', notes: ['ananas', 'bergamot', 'appel', 'berk', 'amber', 'eikenmos'], season: 'Allround / Herfst', owned: false },
+      { id: 'afnan-supremacy-noi', name: 'Supremacy Not Only Intense', house: 'Afnan', segment: 'Arabisch / Dupe', concentration: 'Extrait', concWeight: 4, heaviness: 8, temp: 'Donker', notes: ['zwarte bes', 'bergamot', 'appel', 'eikenmos', 'patchouli', 'saffraan'], season: 'Herfst / Winter', owned: false },
+      { id: 'afnan-9pm-rebel', name: '9PM Rebel (Hybride)', house: 'Afnan', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['ananas', 'appel', 'karamel', 'amber', 'cederhout', 'eikenmos'], season: 'Herfst / Winter / Uitgaan', owned: false },
+      { id: 'afnan-9pm-elixir', name: '9 PM Elixir', house: 'Afnan', segment: 'Arabisch / Dupe', concentration: 'Elixir', concWeight: 4, heaviness: 9, temp: 'Donker', notes: ['kardemom', 'leer', 'vanille', 'lavendel', 'patchouli'], season: 'Winter / Avond', owned: false },
+      { id: 'afnan-turathi-electric', name: 'Turathi Electric', house: 'Afnan', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 4, temp: 'Fris', notes: ['peer', 'grapefruit', 'appel', 'gember', 'amber'], season: 'Lente / Zomer', owned: false },
+      { id: 'lattafa-kingdom', name: 'The Kingdom', house: 'Lattafa', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Warm', notes: ['honing', 'tabak', 'munt', 'vanille', 'lavendel', 'tonkaboon'], season: 'Herfst / Winter', owned: false },
+      { id: 'lattafa-khamrah-qahwa', name: 'Khamrah Qahwa (Hybride)', house: 'Lattafa', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 9, temp: 'Warm', notes: ['koffie', 'kaneel', 'kardemom', 'praline', 'dadels', 'vanille'], season: 'Winter', owned: false },
+      { id: 'lattafa-asad', name: 'Asad', house: 'Lattafa', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 8, temp: 'Donker', notes: ['zwarte peper', 'tabak', 'kaneel', 'vanille', 'amber', 'koffie'], season: 'Herfst / Winter', owned: false },
+      { id: 'lattafa-his-confession', name: 'HIS CONFESSION', house: 'Lattafa', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['iris', 'kaneel', 'vanille', 'wierook', 'hout'], season: 'Herfst / Winter', owned: false },
+      { id: 'rasasi-la-yuqawam', name: 'La Yuqawam Homme', house: 'Rasasi', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 9, temp: 'Donker', notes: ['leer', 'framboos', 'saffraan', 'tijm', 'wierook', 'amber'], season: 'Winter / Avond', owned: false },
+      { id: 'armaf-cdn-urban-elixir', name: 'Club de Nuit Urban Man Elixir (Hybride)', house: 'Armaf', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 6, temp: 'Fris', notes: ['bergamot', 'peper', 'ananas', 'ambroxan', 'cederhout'], season: 'Allround', owned: false },
+      { id: 'theom-midnight-cherry', name: 'Midnight Cherry', house: 'House of Thêom', segment: 'Arabisch / Dupe', concentration: 'EDP', concWeight: 2, heaviness: 7, temp: 'Warm', notes: ['kers', 'amandel', 'vanille', 'kaneel', 'amber'], season: 'Herfst / Winter / Avond', owned: false }
+    ];
+
+    // =========================================================================
+    // 2. STATE & INITIALISATIE
+    // =========================================================================
+    const STORAGE_KEY = 'scentlab_fragrances_v1';
+    let fragrances = [];
+    let selectedId = 'afnan-supremacy-ce';
+    let currentSegmentFilter = 'Alle';
+    let currentConcFilter = 'Alle';
+
+    function loadFragrances() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            fragrances = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Kon opgeslagen database niet lezen:', e);
+      }
+      fragrances = JSON.parse(JSON.stringify(DEFAULT_FRAGRANCES));
+      saveFragrances();
+    }
+
+    function saveFragrances() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(fragrances));
+      } catch (e) {
+        console.warn('Kon database niet opslaan:', e);
+      }
+      updateStats();
+    }
+
+    function resetDatabase() {
+      fragrances = JSON.parse(JSON.stringify(DEFAULT_FRAGRANCES));
+      saveFragrances();
+      if (!fragrances.some(f => f.id === selectedId)) {
+        selectedId = fragrances[0].id;
+      }
+      renderAll();
+      showToast('Database hersteld naar standaard 52 flessen.');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function updateStats() {
+      const total = fragrances.length;
+      const owned = fragrances.filter(f => f.owned).length;
+      const combos = (total * (total - 1)) / 2;
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statOwned').textContent = owned;
+      document.getElementById('statCombos').textContent = combos.toLocaleString('nl-NL');
+    }
+
+    // =========================================================================
+    // 3. LAYERING ALGORITME ENGINE (GOED / BETER / BEST / GLOEDNIEUW)
+    // =========================================================================
+    function getSharedNotes(a, b) {
+      return a.notes.filter(n => b.notes.includes(n));
+    }
+
+    function getConcentrationStackLabel(a, b) {
+      const heavier = a.concWeight >= b.concWeight ? a : b;
+      const lighter = a.concWeight >= b.concWeight ? b : a;
+      if (heavier.concentration === lighter.concentration) {
+        return `${heavier.concentration} op ${lighter.concentration}`;
+      }
+      return `${lighter.concentration} op ${heavier.concentration}`;
+    }
+
+    function getSegmentCrossLabel(a, b) {
+      const sA = a.segment.includes('Dupe') ? 'Dupe' : (a.segment.includes('Niche') ? 'Niche' : 'Designer');
+      const sB = b.segment.includes('Dupe') ? 'Dupe' : (b.segment.includes('Niche') ? 'Niche' : 'Designer');
+      if (sA === sB) return `${sA} + ${sB}`;
+      const pair = [sA, sB].sort().join(' + ');
+      return pair;
+    }
+
+    function computeApplicationProtocol(a, b) {
+      // Bepaal welke onderop (huid/borst) gaat en welke erbovenop (nek/kleding)
+      const scoreA = a.concWeight * 2 + a.heaviness;
+      const scoreB = b.concWeight * 2 + b.heaviness;
+      const layer1 = scoreA >= scoreB ? a : b;
+      const layer2 = scoreA >= scoreB ? b : a;
+
+      const sprays1 = layer1.heaviness >= 8 || layer1.concWeight >= 4 ? '1–2 sprays' : '2 sprays';
+      const sprays2 = layer2.heaviness <= 5 ? '2–3 sprays' : '1–2 sprays';
+
+      return {
+        layer1,
+        layer2,
+        sprays1,
+        sprays2,
+        summary: `Laag 1 (borst/huid): ${sprays1} ${layer1.house} ${layer1.name} → Laag 2 (hals/kleding): ${sprays2} ${layer2.house} ${layer2.name}`
+      };
+    }
+
+    function generateFourTiers(base, pool) {
+      const candidates = pool.filter(f => f.id !== base.id);
+      if (candidates.length === 0) return [];
+
+      const usedIds = new Set();
+
+      // --- 1. GOED: Veilige Versterker (veel overlappende noten + vergelijkbare zwaarte) ---
+      let bestGood = null;
+      let bestGoodScore = -999;
+      candidates.forEach(c => {
+        const shared = getSharedNotes(base, c).length;
+        const heavinessDiff = Math.abs(base.heaviness - c.heaviness);
+        const sameTemp = base.temp === c.temp ? 2 : 0;
+        const score = shared * 4 + sameTemp - heavinessDiff * 0.8;
+        if (score > bestGoodScore) {
+          bestGoodScore = score;
+          bestGood = c;
+        }
+      });
+      if (bestGood) usedIds.add(bestGood.id);
+
+      // --- 2. BETER: Concentratie & Duur Balans (andere concentratie + aanvullende diepte/frisheid) ---
+      let bestBetter = null;
+      let bestBetterScore = -999;
+      candidates.forEach(c => {
+        if (usedIds.has(c.id)) return;
+        const shared = getSharedNotes(base, c).length;
+        const concDiff = Math.abs(base.concWeight - c.concWeight);
+        const heavinessDiff = Math.abs(base.heaviness - c.heaviness);
+        // Ideaal: concentratieverschil van 1-3 stappen én gecontroleerd contrast
+        const idealContrast = (heavinessDiff >= 1 && heavinessDiff <= 4) ? 3 : 0;
+        const score = concDiff * 3.5 + shared * 2.5 + idealContrast;
+        if (score > bestBetterScore) {
+          bestBetterScore = score;
+          bestBetter = c;
+        }
+      });
+      if (bestBetter) usedIds.add(bestBetter.id);
+
+      // --- 3. BEST: Cross-Segment Synergie (Dupe+Niche, Niche+Designer, Dupe+Designer met brugnoot + textuur) ---
+      let bestBest = null;
+      let bestBestScore = -999;
+      const textureNotes = ['leer', 'eikenmos', 'oud', 'iris', 'wierook', 'tabak', 'saffraan', 'kastanje'];
+      candidates.forEach(c => {
+        if (usedIds.has(c.id)) return;
+        const shared = getSharedNotes(base, c).length;
+        const diffSegment = base.segment !== c.segment ? 5 : 0;
+        const hasTexture = c.notes.some(n => textureNotes.includes(n)) || base.notes.some(n => textureNotes.includes(n)) ? 2.5 : 0;
+        const concBonus = (base.concWeight !== c.concWeight) ? 2 : 0;
+        const score = diffSegment + shared * 3 + hasTexture + concBonus;
+        if (score > bestBestScore) {
+          bestBestScore = score;
+          bestBest = c;
+        }
+      });
+      if (bestBest) usedIds.add(bestBest.id);
+
+      // --- 4. GLOEDNIEUW: Tegenpool & Verrassing (groot contrast in temperatuur/zwaarte of onverwachte notenbotser) ---
+      let bestNew = null;
+      let bestNewScore = -999;
+      candidates.forEach(c => {
+        if (usedIds.has(c.id)) return;
+        const heavinessDiff = Math.abs(base.heaviness - c.heaviness);
+        const oppositeTemp = (
+          (base.temp === 'Fris' && (c.temp === 'Warm' || c.temp === 'Donker')) ||
+          ((base.temp === 'Warm' || base.temp === 'Donker') && c.temp === 'Fris')
+        ) ? 5 : 0;
+        const bridgeNote = getSharedNotes(base, c).length === 1 ? 3 : 0;
+        const score = heavinessDiff * 1.6 + oppositeTemp + bridgeNote;
+        if (score > bestNewScore) {
+          bestNewScore = score;
+          bestNew = c;
+        }
+      });
+
+      const buildReason = (tier, partner) => {
+        const shared = getSharedNotes(base, partner);
+        const sharedText = shared.length > 0 ? `gedeelde noten (${shared.join(', ')})` : `complementaire structuur`;
+        if (tier === 'GOED') {
+          return `Versterkt het kernprofiel van ${base.name} via ${sharedText} en vergelijkbare zwaarte (${partner.heaviness}/10), waardoor de geur voller en stabieler blijft.`;
+        }
+        if (tier === 'BETER') {
+          return `Combineert ${base.concentration} met ${partner.concentration} (${getConcentrationStackLabel(base, partner)}). Dit geeft een betere balans tussen opening en houdbaarheid via ${sharedText}.`;
+        }
+        if (tier === 'BEST') {
+          return `Hoogwaardige ${getSegmentCrossLabel(base, partner)} kruisbestuiving: koppelt ${base.temp.toLowerCase()}e tonen aan ${partner.notes.slice(0, 3).join(', ')} voor maximale gelaagdheid en projectie.`;
+        }
+        return `Onverwachte tegenpool (${base.temp} ${base.heaviness}/10 × ${partner.temp} ${partner.heaviness}/10): ${partner.notes.slice(0, 2).join(' & ')} breekt de standaardlijn open en creëert een unieke signatuur.`;
+      };
+
+      const tiers = [];
+      if (bestGood) tiers.push({ tier: 'GOED', subtitle: 'Veilige Versterker', color: 'emerald', partner: bestGood, reason: buildReason('GOED', bestGood) });
+      if (bestBetter) tiers.push({ tier: 'BETER', subtitle: 'Concentratie & Duur', color: 'cyan', partner: bestBetter, reason: buildReason('BETER', bestBetter) });
+      if (bestBest) tiers.push({ tier: 'BEST', subtitle: 'Maximale Diepte & Synergie', color: 'amber', partner: bestBest, reason: buildReason('BEST', bestBest) });
+      if (bestNew) tiers.push({ tier: 'GLOEDNIEUW', subtitle: 'Tegenpool & Verrassing', color: 'purple', partner: bestNew, reason: buildReason('GLOEDNIEUW', bestNew) });
+
+      return tiers;
+    }
+
+    // =========================================================================
+    // 4. UI RENDERING
+    // =========================================================================
+    function setSegmentFilter(seg) {
+      currentSegmentFilter = seg;
+      document.querySelectorAll('.seg-btn').forEach(btn => {
+        if (btn.dataset.seg === seg) {
+          btn.className = 'seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-400/40';
+        } else {
+          btn.className = 'seg-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] text-slate-400 border border-white/10 hover:text-white';
+        }
+      });
+      renderCatalog();
+    }
+
+    function setConcFilter(conc) {
+      currentConcFilter = conc;
+      document.querySelectorAll('.conc-btn').forEach(btn => {
+        if (btn.dataset.conc === conc) {
+          btn.className = 'conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/15 text-white';
+        } else {
+          btn.className = 'conc-btn px-2 py-0.5 rounded-md text-[11px] font-mono bg-white/[0.03] text-slate-400 hover:text-white';
+        }
+      });
+      renderCatalog();
+    }
+
+    function getSegmentBadgeClass(seg) {
+      if (seg === 'Designer') return 'bg-sky-500/15 text-sky-300 border-sky-400/30';
+      if (seg === 'Niche') return 'bg-amber-500/15 text-amber-300 border-amber-400/30';
+      if (seg === 'Kleine Niche') return 'bg-purple-500/15 text-purple-300 border-purple-400/30';
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30';
+    }
+
+    function renderCatalog() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filtered = fragrances.filter(f => {
+        if (currentSegmentFilter === 'Mijn Collectie' && !f.owned) return false;
+        if (currentSegmentFilter !== 'Alle' && currentSegmentFilter !== 'Mijn Collectie' && f.segment !== currentSegmentFilter) return false;
+        if (currentConcFilter !== 'Alle' && f.concentration !== currentConcFilter) return false;
+        if (q) {
+          const hay = `${f.house} ${f.name} ${f.segment} ${f.notes.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const listEl = document.getElementById('bottleList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="glass-card rounded-xl p-6 text-center text-xs text-slate-400">Geen flessen gevonden voor deze filter. Klik op <strong class="text-amber-400">+ Nieuwe Fles</strong> om er een toe te voegen.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(f => {
+        const isSelected = f.id === selectedId;
+        return `
+          <div
+            onclick="selectBottle('${f.id}')"
+            class="cursor-pointer rounded-xl p-3.5 transition border ${isSelected ? 'bg-amber-500/10 border-amber-400/60 shadow-lg shadow-amber-500/5' : 'bg-[#11131B]/90 hover:bg-[#171A24] border-white/[0.07]'}"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">${f.house}</span>
+                  ${f.owned ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-300 font-mono">★ IN COLLECTIE</span>' : ''}
+                </div>
+                <div class="text-sm font-semibold text-white mt-0.5">${f.name}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-white/10 text-slate-200 border border-white/10 shrink-0">${f.concentration}</span>
+            </div>
+            <div class="flex items-center justify-between mt-2.5 gap-2">
+              <span class="text-[10px] px-2 py-0.5 rounded border ${getSegmentBadgeClass(f.segment)}">${f.segment}</span>
+              <span class="text-[11px] font-mono text-slate-500">Zwaarte ${f.heaviness}/10 • ${f.temp}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectBottle(id) {
+      selectedId = id;
+      renderCatalog();
+      renderActiveBottle();
+    }
+
+    function toggleOwned(id) {
+      const bottle = fragrances.find(f => f.id === id);
+      if (!bottle) return;
+      bottle.owned = !bottle.owned;
+      saveFragrances();
+      renderCatalog();
+      renderActiveBottle();
+      showToast(bottle.owned ? `${bottle.house} ${bottle.name} toegevoegd aan Mijn Collectie.` : `${bottle.house} ${bottle.name} verwijderd uit Mijn Collectie.`);
+    }
+
+    function renderActiveBottle() {
+      const base = fragrances.find(f => f.id === selectedId) || fragrances[0];
+      if (!base) return;
+
+      const headerEl = document.getElementById('activeBottleHeader');
+      headerEl.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+              <span class="text-xs font-mono uppercase tracking-widest text-amber-400 font-semibold">${base.house}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded border ${getSegmentBadgeClass(base.segment)}">${base.segment}</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-white/10 text-white border border-white/15">${base.concentration}</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-white/5 text-slate-300">${base.season}</span>
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">${base.name}</h2>
+          </div>
+
+          <button
+            onclick="toggleOwned('${base.id}')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition shrink-0 flex items-center gap-1.5 ${base.owned ? 'bg-amber-500/20 text-amber-300 border-amber-400/50' : 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/15'}"
+          >
+            <span>${base.owned ? '★ In Mijn Collectie' : '☆ Zet in Mijn Collectie'}</span>
+          </button>
+        </div>
+
+        <!-- Telemetry Gauges -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-white/10">
+          <div class="bg-black/30 rounded-xl p-3 border border-white/5">
+            <div class="flex justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+              <span>ZWAARTE / INTENSITEIT</span>
+              <span class="text-white font-bold">${base.heaviness} / 10</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500" style="width: ${base.heaviness * 10}%"></div>
+            </div>
+          </div>
+
+          <div class="bg-black/30 rounded-xl p-3 border border-white/5">
+            <div class="text-[11px] font-mono text-slate-400 mb-1">TEMPERATUUR &amp; KARAKTER</div>
+            <div class="text-sm font-semibold text-white">${base.temp} <span class="text-xs font-normal text-slate-400">(Concentratie-niveau ${base.concWeight}/4)</span></div>
+          </div>
+
+          <div class="bg-black/30 rounded-xl p-3 border border-white/5">
+            <div class="text-[11px] font-mono text-slate-400 mb-1.5">KERNNOTEN</div>
+            <div class="flex flex-wrap gap-1">
+              ${base.notes.map(n => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-white/[0.06] text-slate-200 border border-white/10">${n}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Compute 4 Tiers
+      const onlyOwned = document.getElementById('onlyOwnedPartners').checked;
+      let pool = onlyOwned ? fragrances.filter(f => f.owned) : fragrances;
+      if (onlyOwned && pool.filter(f => f.id !== base.id).length < 4) {
+        // Vul aan met overige flessen als gebruiker nog te weinig owned flessen heeft voor 4 unieke tiers
+        const extra = fragrances.filter(f => !f.owned && f.id !== base.id);
+        pool = [...pool, ...extra];
+      }
+
+      const tiers = generateFourTiers(base, pool);
+      const tierGrid = document.getElementById('tierGrid');
+
+      const colorMap = {
+        emerald: {
+          border: 'border-emerald-400/35',
+          badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+          accent: 'text-emerald-400'
+        },
+        cyan: {
+          border: 'border-cyan-400/35',
+          badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40',
+          accent: 'text-cyan-400'
+        },
+        amber: {
+          border: 'border-amber-400/45',
+          badge: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+          accent: 'text-amber-400'
+        },
+        purple: {
+          border: 'border-purple-400/35',
+          badge: 'bg-purple-500/20 text-purple-300 border-purple-400/40',
+          accent: 'text-purple-400'
+        }
+      };
+
+      tierGrid.innerHTML = tiers.map(t => {
+        const c = colorMap[t.color];
+        const p = t.partner;
+        const protocol = computeApplicationProtocol(base, p);
+        const stackLabel = getConcentrationStackLabel(base, p);
+        const segLabel = getSegmentCrossLabel(base, p);
+
+        return `
+          <div class="glass-card rounded-2xl p-4 sm:p-5 border ${c.border} flex flex-col justify-between gap-3.5">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <span class="px-2.5 py-0.5 rounded-lg text-xs font-mono font-bold border ${c.badge}">${t.tier}</span>
+                <span class="text-[11px] font-mono text-slate-400">${t.subtitle}</span>
+              </div>
+
+              <!-- Partner Bottle Header -->
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-mono uppercase text-slate-400 flex items-center gap-1.5">
+                    <span>+ ${p.house}</span>
+                    ${p.owned ? '<span class="text-amber-400">★</span>' : ''}
+                  </div>
+                  <div onclick="selectBottle('${p.id}')" class="text-base font-bold text-white hover:text-amber-300 cursor-pointer transition">${p.name}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-white/10 text-slate-200 border border-white/10">${p.concentration}</span>
+              </div>
+
+              <!-- Technical Pills -->
+              <div class="flex flex-wrap gap-1.5 mt-2.5">
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-slate-300 border border-white/10">${segLabel}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.05] ${c.accent} border border-white/10">${stackLabel}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-slate-400">Zwaarte ${p.heaviness}/10</span>
+              </div>
+
+              <!-- Explanation -->
+              <p class="text-xs text-slate-300 leading-relaxed mt-3">${t.reason}</p>
+            </div>
+
+            <!-- Automatic Application Protocol -->
+            <div class="rounded-xl bg-black/40 border border-white/10 p-3 text-[11px]">
+              <div class="font-mono text-slate-400 uppercase mb-1 flex items-center justify-between">
+                <span>Spray- &amp; Laagprotocol</span>
+                <span class="text-amber-400/90">${p.season}</span>
+              </div>
+              <div class="text-slate-200 leading-snug">
+                <span class="text-amber-300 font-semibold">1.</span> ${protocol.sprays1} <strong>${protocol.layer1.name}</strong> (huid/borst)<br/>
+                <span class="text-cyan-300 font-semibold">2.</span> ${protocol.sprays2} <strong>${protocol.layer2.name}</strong> (hals/kleding)
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. NIEUWE FLES MODAL & CSV EXPORT
+    // =========================================================================
+    function openAddModal() {
+      const m = document.getElementById('addModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeAddModal() {
+      const m = document.getElementById('addModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function appendNoteTag(tag) {
+      const input = document.getElementById('newNotes');
+      const current = input.value.trim();
+      if (!current) {
+        input.value = tag;
+      } else if (!current.toLowerCase().includes(tag)) {
+        input.value = current.replace(/,\s*$/, '') + ', ' + tag;
+      }
+    }
+
+    function handleAddBottle(e) {
+      e.preventDefault();
+      const house = document.getElementById('newHouse').value.trim();
+      const name = document.getElementById('newName').value.trim();
+      const segment = document.getElementById('newSegment').value;
+      const concentration = document.getElementById('newConc').value;
+      const heaviness = parseInt(document.getElementById('newHeaviness').value, 10);
+      const temp = document.getElementById('newTemp').value;
+      const notesRaw = document.getElementById('newNotes').value;
+      const owned = document.getElementById('newOwned').checked;
+
+      const concWeightMap = { EDT: 1, EDP: 2, Parfum: 3, Elixir: 4, Extrait: 4 };
+      const notes = notesRaw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+      const season = heaviness >= 7 ? 'Herfst / Winter' : (heaviness <= 4 ? 'Lente / Zomer' : 'Allround');
+
+      const newBottle = {
+        id: 'custom-' + Date.now(),
+        name,
+        house,
+        segment,
+        concentration,
+        concWeight: concWeightMap[concentration] || 2,
+        heaviness,
+        temp,
+        notes: notes.length ? notes : ['amber', 'hout'],
+        season,
+        owned
+      };
+
+      fragrances.unshift(newBottle);
+      saveFragrances();
+      selectedId = newBottle.id;
+      closeAddModal();
+      document.getElementById('addBottleForm').reset();
+      document.getElementById('heavinessVal').textContent = '6';
+      renderAll();
+      showToast(`${house} ${name} toegevoegd & berekend!`);
+    }
+
+    function exportDatabaseCSV() {
+      const headers = ['Huis', 'Parfum', 'Segment', 'Concentratie', 'Zwaarte', 'Temperatuur', 'Noten', 'Seizoen', 'In_Collectie'];
+      const rows = fragrances.map(f => [
+        `"${f.house.replace(/"/g, '""')}"`,
+        `"${f.name.replace(/"/g, '""')}"`,
+        `"${f.segment}"`,
+        `"${f.concentration}"`,
+        f.heaviness,
+        `"${f.temp}"`,
+        `"${f.notes.join(', ')}"`,
+        `"${f.season}"`,
+        f.owned ? 'Ja' : 'Nee'
+      ].join(';'));
+
+      const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'SCENTLAB_Parfum_Database.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('CSV-bestand geëxporteerd.');
+    }
+
+    // =========================================================================
+    // 6. SANDBOX MIXER (EIGEN COMBI TESTER)
+    // =========================================================================
+    function openSandboxModal() {
+      const selA = document.getElementById('sandboxSelectA');
+      const selB = document.getElementById('sandboxSelectB');
+      const optionsHtml = fragrances.map(f => `<option value="${f.id}">${f.house} — ${f.name} (${f.concentration})</option>`).join('');
+      selA.innerHTML = optionsHtml;
+      selB.innerHTML = optionsHtml;
+      selA.value = selectedId;
+      const other = fragrances.find(f => f.id !== selectedId);
+      if (other) selB.value = other.id;
+
+      const m = document.getElementById('sandboxModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      evaluateSandbox();
+    }
+
+    function closeSandboxModal() {
+      const m = document.getElementById('sandboxModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function evaluateSandbox() {
+      const idA = document.getElementById('sandboxSelectA').value;
+      const idB = document.getElementById('sandboxSelectB').value;
+      const a = fragrances.find(f => f.id === idA);
+      const b = fragrances.find(f => f.id === idB);
+      const resEl = document.getElementById('sandboxResult');
+
+      if (!a || !b || a.id === b.id) {
+        resEl.innerHTML = `<div class="p-4 rounded-xl bg-white/5 text-xs text-slate-400">Kies twee verschillende flessen om hun synergie en sprayvolgorde te berekenen.</div>`;
+        return;
+      }
+
+      const shared = getSharedNotes(a, b);
+      const heavinessDiff = Math.abs(a.heaviness - b.heaviness);
+      const concDiff = Math.abs(a.concWeight - b.concWeight);
+      const segDiff = a.segment !== b.segment ? 10 : 0;
+
+      // Synergie score (60% - 98%)
+      let synergy = 64 + shared.length * 7 + concDiff * 4 + segDiff;
+      if (heavinessDiff >= 2 && heavinessDiff <= 5) synergy += 6;
+      if (a.heaviness >= 9 && b.heaviness >= 9 && shared.length === 0) synergy -= 12;
+      synergy = Math.max(52, Math.min(98, synergy));
+
+      const protocol = computeApplicationProtocol(a, b);
+      const stackLabel = getConcentrationStackLabel(a, b);
+      const segLabel = getSegmentCrossLabel(a, b);
+
+      let verdict = 'Goede versterkende match voor dagelijks of seizoensgebonden gebruik.';
+      if (synergy >= 88) verdict = 'Head-turner synergie: sterke balans tussen opening, brugnoten en diepe basis.';
+      else if (heavinessDiff >= 5) verdict = 'Spannend tegenpool-experiment: frisse/lichte top op een zware, donkere basis.';
+      else if (a.heaviness >= 9 && b.heaviness >= 9) verdict = 'Let op: beide flessen zijn zeer zwaar (9+/10). Gebruik maximaal 1 spray per fles.';
+
+      resEl.innerHTML = `
+        <div class="rounded-2xl bg-black/40 border border-white/10 p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-mono text-cyan-400 uppercase">${segLabel} • ${stackLabel}</span>
+              <h4 class="text-sm font-bold text-white mt-0.5">${a.name} × ${b.name}</h4>
+            </div>
+            <div class="text-right">
+              <div class="text-xs font-mono text-slate-400">SYNERGIE</div>
+              <div class="text-xl font-mono font-bold text-emerald-400">${synergy}%</div>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-300 leading-relaxed">${verdict}</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/5">
+              <div class="text-[10px] font-mono text-slate-400 mb-1">GEDEELDE BRUGNOTEN</div>
+              <div class="text-slate-200">${shared.length ? shared.join(', ') : 'Geen directe overlap (puur contrast)'}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/5">
+              <div class="text-[10px] font-mono text-slate-400 mb-1">AANBEVOLEN VOLGORDE</div>
+              <div class="text-slate-200">
+                1. ${protocol.sprays1} <strong>${protocol.layer1.name}</strong><br/>
+                2. ${protocol.sprays2} <strong>${protocol.layer2.name}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      updateStats();
+      renderCatalog();
+      renderActiveBottle();
+    }
+
+    // Start app op window load
+    window.onload = function () {
+      loadFragrances();
+      renderAll();
+    };
+  </script>
+</body>
+</html>

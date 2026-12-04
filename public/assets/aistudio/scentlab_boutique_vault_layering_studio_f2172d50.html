@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="nl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCENTLAB // Boutique Vault &amp; Layering Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Luxe donker notenhout & warme boetiek-tokens */
+    :root {
+      --bg-vault: #090705;
+      --walnut-dark: #160e09;
+      --walnut-mid: #28180f;
+      --walnut-light: #3d2416;
+      --brass: #d4a359;
+      --brass-bright: #f3ca82;
+      --glass-tint: rgba(255, 248, 235, 0.06);
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg-vault);
+      color: #f5efe6;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .boutique-panel {
+      background: linear-gradient(165deg, rgba(31, 20, 13, 0.92), rgba(12, 9, 6, 0.96));
+      border: 1px solid rgba(212, 163, 89, 0.22);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 235, 200, 0.08);
+      backdrop-filter: blur(12px);
+    }
+
+    .walnut-shelf {
+      background: linear-gradient(180deg, #3a2214 0%, #23140b 55%, #170d07 100%);
+      border-top: 1px solid rgba(243, 202, 130, 0.35);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.75), 0 0 18px rgba(245, 194, 110, 0.14);
+    }
+
+    .vitrine-glass {
+      background: linear-gradient(145deg, rgba(255, 246, 228, 0.08), rgba(255, 246, 228, 0.015));
+      border: 1px solid rgba(243, 202, 130, 0.24);
+      box-shadow: inset 0 0 24px rgba(255, 214, 150, 0.06), 0 14px 30px rgba(0, 0, 0, 0.65);
+    }
+
+    .spot-beam {
+      background: radial-gradient(ellipse at 50% 0%, rgba(255, 206, 130, 0.24), rgba(212, 163, 89, 0.06) 45%, transparent 75%);
+      pointer-events: none;
+    }
+
+    #inspectorCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #inspectorCanvas:active {
+      cursor: grabbing;
+    }
+
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 10, 7, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(212, 163, 89, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(243, 202, 130, 0.65);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-100">
+
+  <!-- TOP HEADER: BOUTIQUE VAULT BAR -->
+  <header class="sticky top-0 z-30 border-b border-amber-500/20 bg-[#0d0906]/90 backdrop-blur-md">
+    <div class="max-w-[1560px] mx-auto px-3.5 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400/25 to-amber-700/15 border border-amber-400/45 flex items-center justify-center font-mono text-xs font-bold text-amber-300 shrink-0">
+          SL
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-sm sm:text-base font-bold tracking-tight text-amber-50">SCENTLAB</span>
+            <span class="text-[11px] font-mono text-amber-300/85 truncate">// BOUTIQUE VAULT &amp; LAYERING STUDIO</span>
+          </div>
+          <p class="text-[11px] text-amber-100/60 hidden sm:block truncate">Donker notenhout, warme spotverlichting, glazen vitrines &amp; concentratie-layering</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="vaultCounterBadge" class="hidden md:inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/25 text-[11px] font-mono text-amber-200">
+          0 flessen in vitrine
+        </span>
+        <button
+          type="button"
+          onclick="openAddModal()"
+          class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-stone-950 font-semibold text-xs shadow-md shadow-amber-500/20 transition flex items-center gap-1.5"
+        >
+          <span class="font-bold text-sm leading-none">+</span>
+          <span>Nieuwe Fles</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HOOFD-LAYOUT: BOUTIQUE VITRINE & 3D INSPECTOR (LINKS) + COMPACT HUD DASHBOARD (RECHTS) -->
+  <main class="flex-1 max-w-[1560px] w-full mx-auto px-3.5 sm:px-6 py-4 grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+
+    <!-- LINKERDEEL: BOUTIQUE SCHAPPEN, VITRINE & 3D INSPECTOR MET ZWEVENDE NOTEN (7 kolommen) -->
+    <section class="xl:col-span-7 flex flex-col gap-3.5">
+
+      <!-- 1. BOETIEK-VITRINE MET WARME SPOTVERLICHTING & NOTENHOUTEN SCHAPPEN -->
+      <div class="boutique-panel rounded-2xl p-3.5 sm:p-4 relative overflow-hidden">
+        <!-- Plafond-spots -->
+        <div class="spot-beam absolute inset-x-0 top-0 h-32"></div>
+
+        <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-widest text-amber-300/80">Parfumerie-Kluis &amp; Vitrines</div>
+            <h2 class="text-sm font-semibold text-amber-50">Verlichte Notenhouten Schappen</h2>
+          </div>
+
+          <!-- Filterknoppen -->
+          <div class="flex flex-wrap items-center gap-1.5" id="segmentFilterBar">
+            <button type="button" data-seg="Alle" onclick="setSegment('Alle')" class="seg-pill px-2.5 py-1 rounded-lg text-[11px] font-mono bg-amber-400/20 text-amber-200 border border-amber-400/45 transition">Alle</button>
+            <button type="button" data-seg="Designer" onclick="setSegment('Designer')" class="seg-pill px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/[0.04] text-amber-100/70 border border-amber-500/15 hover:text-amber-100 transition">Designer</button>
+            <button type="button" data-seg="Niche" onclick="setSegment('Niche')" class="seg-pill px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/[0.04] text-amber-100/70 border border-amber-500/15 hover:text-amber-100 transition">Niche</button>
+            <button type="button" data-seg="Dupe" onclick="setSegment('Dupe')" class="seg-pill px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/[0.04] text-amber-100/70 border border-amber-500/15 hover:text-amber-100 transition">Dupe</button>
+          </div>
+        </div>
+
+        <!-- Zoekbalk & Concentratiefilter -->
+        <div class="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-2 mb-3">
+          <div class="sm:col-span-8 relative">
+            <input
+              id="vaultSearch"
+              type="text"
+              oninput="renderShelfVitrine()"
+              placeholder="Zoek op merk, geur of noot (bijv. kers, berk, oud, vanille)..."
+              class="w-full bg-[#0c0805]/90 border border-amber-500/25 focus:border-amber-400 rounded-xl pl-8 pr-3 py-1.5 text-xs text-amber-50 placeholder-amber-100/35 outline-none transition"
+            />
+            <span class="absolute left-2.5 top-1.5 text-xs text-amber-300/60">⌕</span>
+          </div>
+          <div class="sm:col-span-4">
+            <select
+              id="concSelect"
+              onchange="renderShelfVitrine()"
+              aria-label="Filter op concentratie"
+              class="w-full bg-[#0c0805]/90 border border-amber-500/25 focus:border-amber-400 rounded-xl px-2.5 py-1.5 text-xs font-mono text-amber-100 outline-none"
+            >
+              <option value="Alle">Alle concentraties</option>
+              <option value="EDT">EDT</option>
+              <option value="EDP">EDP</option>
+              <option value="Parfum">Parfum</option>
+              <option value="Elixir">Elixir</option>
+              <option value="Extrait">Extrait</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Glazen Vitrine met Flessen op Notenhouten Planken -->
+        <div class="relative z-10 vitrine-glass rounded-xl p-3">
+          <div id="shelfBottleGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-[246px] overflow-y-auto pr-1">
+            <!-- Dynamisch gevuld -->
+          </div>
+          <div class="walnut-shelf h-2.5 rounded-b-lg mt-2.5"></div>
+        </div>
+      </div>
+
+      <!-- 2. 3D FLES-INSPECTOR MET ZWEVENDE NOTEN OP DE ACHTERGROND -->
+      <div class="boutique-panel rounded-2xl overflow-hidden">
+        <div class="px-3.5 py-2.5 border-b border-amber-500/15 flex flex-wrap items-center justify-between gap-2 bg-black/30">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+            <span id="stageBottleLabel" class="text-xs font-mono font-semibold text-amber-100 truncate">3D FLES-INSPECTOR</span>
+            <span id="stageCombiTag" class="hidden text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 border border-amber-400/35"></span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              id="btnRotateToggle"
+              onclick="toggleRotation()"
+              class="px-2.5 py-1 rounded-lg text-[10px] font-mono bg-amber-400/15 text-amber-200 border border-amber-400/35 hover:bg-amber-400/25 transition"
+            >
+              ↻ Auto-Draaien: AAN
+            </button>
+            <button
+              type="button"
+              onclick="resetBottleView()"
+              class="px-2.5 py-1 rounded-lg text-[10px] font-mono bg-white/[0.05] text-amber-100/75 border border-amber-500/20 hover:text-amber-50 transition"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="relative w-full h-[300px] sm:h-[340px] bg-gradient-to-b from-[#170f0a] via-[#0c0806] to-[#070503]">
+          <canvas id="inspectorCanvas"></canvas>
+
+          <!-- Linksboven: actieve noot-inspectie -->
+          <div class="pointer-events-none absolute top-3 left-3 bg-[#120c08]/80 border border-amber-400/25 rounded-xl px-2.5 py-1.5 backdrop-blur-sm max-w-[230px]">
+            <div class="text-[9px] font-mono uppercase tracking-wider text-amber-300/70">Zwevende Geurnoten</div>
+            <div id="floatingNoteStatus" class="text-xs font-medium text-amber-50 truncate">Sleep de 3D-fles of tik op een noot</div>
+          </div>
+
+          <!-- Rechtsboven: concentratie- & laagkracht -->
+          <div class="pointer-events-none absolute top-3 right-3 bg-[#120c08]/80 border border-amber-400/25 rounded-xl px-2.5 py-1.5 backdrop-blur-sm text-right">
+            <div class="text-[9px] font-mono uppercase tracking-wider text-amber-300/70">Concentratie</div>
+            <div id="stageConcReadout" class="text-xs font-mono font-bold text-amber-300">EDP • Niveau 2/4</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECHTERDEEL: COMPACT HUD DASHBOARD (5 kolommen) -->
+    <aside class="xl:col-span-5 flex flex-col gap-3.5">
+
+      <!-- Geselecteerde Fles Details & Klikbare Noten -->
+      <div id="hudBottleCard" class="boutique-panel rounded-2xl p-4">
+        <!-- Dynamisch gevuld -->
+      </div>
+
+      <!-- 4 Layering Niveaus: GOED / BETER / BEST / GLOEDNIEUW -->
+      <div class="boutique-panel rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-wider text-amber-300/80">Concentratie- &amp; Notenlogica</div>
+            <h2 class="text-sm font-bold text-amber-50">Layering Matrix (4 Niveaus)</h2>
+          </div>
+          <button
+            type="button"
+            id="btnResetCombi"
+            onclick="clearCombi()"
+            class="hidden px-2.5 py-1 rounded-lg text-[10px] font-mono bg-white/[0.05] hover:bg-white/[0.1] text-amber-200 border border-amber-400/25 transition"
+          >
+            Enkele fles
+          </button>
+        </div>
+
+        <div id="layeringTiersList" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2.5">
+          <!-- Dynamisch gevuld -->
+        </div>
+
+        <!-- Spray- & Concentratieregel -->
+        <div id="stackingRuleBox" class="rounded-xl bg-black/45 border border-amber-500/20 p-3 text-xs text-amber-100/85 leading-relaxed">
+          <!-- Dynamisch gevuld -->
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MODAL: NIEUWE FLES TOEVOEGEN -->
+  <div id="addModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="boutique-panel rounded-2xl max-w-md w-full p-5 border border-amber-400/35">
+      <div class="flex items-center justify-between pb-2.5 border-b border-amber-500/20">
+        <div>
+          <h3 class="text-sm font-bold text-amber-50">+ Nieuwe Fles Toevoegen</h3>
+          <p class="text-[11px] text-amber-100/60">Direct in de notenhouten vitrine, 3D-inspector en layering-matrix.</p>
+        </div>
+        <button type="button" onclick="closeAddModal()" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-amber-200 text-xs">✕</button>
+      </div>
+
+      <form id="addForm" onsubmit="handleAddBottle(event)" class="mt-3.5 flex flex-col gap-3 text-xs">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] text-amber-200/75 mb-1">HUIS / MERK *</label>
+            <input id="fHouse" type="text" required placeholder="bijv. Afnan / Tom Ford" class="w-full bg-[#0b0705] border border-amber-500/25 focus:border-amber-400 rounded-lg px-2.5 py-2 text-amber-50 outline-none" />
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] text-amber-200/75 mb-1">PARFUMNAAM *</label>
+            <input id="fName" type="text" required placeholder="bijv. 9PM Rebel / Oud Wood" class="w-full bg-[#0b0705] border border-amber-500/25 focus:border-amber-400 rounded-lg px-2.5 py-2 text-amber-50 outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] text-amber-200/75 mb-1">CATEGORIE</label>
+            <select id="fSegment" class="w-full bg-[#0b0705] border border-amber-500/25 focus:border-amber-400 rounded-lg px-2.5 py-2 text-amber-50 outline-none">
+              <option value="Designer">Designer</option>
+              <option value="Niche">Niche</option>
+              <option value="Dupe" selected>Dupe</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] text-amber-200/75 mb-1">CONCENTRATIE</label>
+            <select id="fConc" class="w-full bg-[#0b0705] border border-amber-500/25 focus:border-amber-400 rounded-lg px-2.5 py-2 text-amber-50 outline-none">
+              <option value="EDT">EDT</option>
+              <option value="EDP" selected>EDP</option>
+              <option value="Parfum">Parfum</option>
+              <option value="Elixir">Elixir</option>
+              <option value="Extrait">Extrait</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-mono text-[10px] text-amber-200/75 mb-1">ZWAARTE (1–10): <span id="fWeightVal" class="text-amber-300 font-bold">7</span></label>
+            <input id="fWeight" type="range" min="1" max="10" value="7" oninput="document.getElementById('fWeightVal').textContent = this.value" class="w-full accent-amber-400 mt-1.5" />
+          </div>
+          <div>
+            <label class="block font-mono text-[10px] text-amber-200/75 mb-1">SFEER / TEMPERATUUR</label>
+            <select id="fVibe" class="w-full bg-[#0b0705] border border-amber-500/25 focus:border-amber-400 rounded-lg px-2.5 py-2 text-amber-50 outline-none">
+              <option value="Fris">Fris &amp; Licht</option>
+              <option value="Gebalanceerd">Gebalanceerd</option>
+              <option value="Warm" selected>Warm &amp; Kruidig</option>
+              <option value="Donker">Donker &amp; Diep</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-mono text-[10px] text-amber-200/75 mb-1">GEURNOTEN (komma-gescheiden) *</label>
+          <input id="fNotes" type="text" required placeholder="ananas, berk, vanille, kaneel, amber" class="w-full bg-[#0b0705] border border-amber-500/25 focus:border-amber-400 rounded-lg px-2.5 py-2 text-amber-50 outline-none" />
+          <div class="flex flex-wrap gap-1 mt-1.5">
+            <button type="button" onclick="insertNote('ananas')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-400/20 text-[10px] text-amber-100/80">+ ananas</button>
+            <button type="button" onclick="insertNote('berk')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-400/20 text-[10px] text-amber-100/80">+ berk</button>
+            <button type="button" onclick="insertNote('vanille')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-400/20 text-[10px] text-amber-100/80">+ vanille</button>
+            <button type="button" onclick="insertNote('kaneel')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-400/20 text-[10px] text-amber-100/80">+ kaneel</button>
+            <button type="button" onclick="insertNote('oud')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-400/20 text-[10px] text-amber-100/80">+ oud</button>
+            <button type="button" onclick="insertNote('leer')" class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-amber-400/20 text-[10px] text-amber-100/80">+ leer</button>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2.5 border-t border-amber-500/20">
+          <button type="button" onclick="closeAddModal()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-amber-100/80">Annuleren</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-semibold">Opslaan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- KORT MELDINGSVENSTER (GEEN ALERT) -->
+  <div id="vaultToast" class="fixed bottom-4 right-4 z-50 hidden px-3.5 py-2 rounded-xl bg-[#1a110b]/95 border border-amber-400/45 text-xs font-mono text-amber-200 shadow-2xl"></div>
+
+  <script>
+    // =========================================================================
+    // 1. STANDAARD COLLECTIE (DESIGNER, NICHE & DUPES)
+    // =========================================================================
+    const CONC_RANK = {
+      EDT: 1,
+      EDP: 2,
+      Parfum: 3,
+      Elixir: 4,
+      Extrait: 4
+    };
+
+    const INITIAL_VAULT = [
+      {
+        id: 'afnan-supremacy-ce',
+        house: 'Afnan',
+        name: "Supremacy Collector's Edition",
+        segment: 'Dupe',
+        concentration: 'EDP',
+        weight: 7,
+        vibe: 'Gebalanceerd',
+        tint: '#f59e0b',
+        notes: ['ananas', 'bergamot', 'appel', 'berk', 'amber', 'eikenmos']
+      },
+      {
+        id: 'afnan-supremacy-noi',
+        house: 'Afnan',
+        name: 'Supremacy Not Only Intense',
+        segment: 'Dupe',
+        concentration: 'Extrait',
+        weight: 8,
+        vibe: 'Donker',
+        tint: '#d97706',
+        notes: ['zwarte bes', 'bergamot', 'appel', 'eikenmos', 'patchouli', 'saffraan']
+      },
+      {
+        id: 'armani-swy-intensely',
+        house: 'Emporio Armani',
+        name: 'Stronger With You Intensely',
+        segment: 'Designer',
+        concentration: 'EDP',
+        weight: 8,
+        vibe: 'Warm',
+        tint: '#b45309',
+        notes: ['kaneel', 'kastanje', 'roze peper', 'vanille', 'amber']
+      },
+      {
+        id: 'dior-sauvage-elixir',
+        house: 'Dior',
+        name: 'Sauvage Elixir',
+        segment: 'Designer',
+        concentration: 'Elixir',
+        weight: 9,
+        vibe: 'Donker',
+        tint: '#38bdf8',
+        notes: ['kaneel', 'nootmuskaat', 'kardemom', 'grapefruit', 'zoethout', 'sandelhout']
+      },
+      {
+        id: 'nishane-hacivat',
+        house: 'Nishane',
+        name: 'Hacivat',
+        segment: 'Niche',
+        concentration: 'Extrait',
+        weight: 7,
+        vibe: 'Fris',
+        tint: '#eab308',
+        notes: ['ananas', 'grapefruit', 'bergamot', 'eikenmos', 'cederhout', 'patchouli']
+      },
+      {
+        id: 'tf-ombre-leather',
+        house: 'Tom Ford',
+        name: 'Ombré Leather Parfum',
+        segment: 'Niche',
+        concentration: 'Parfum',
+        weight: 8,
+        vibe: 'Donker',
+        tint: '#92400e',
+        notes: ['leer', 'viooltjesblad', 'kardemom', 'cederhout', 'tabak']
+      },
+      {
+        id: 'larive-heroic',
+        house: 'La Rive',
+        name: 'Heroic Man',
+        segment: 'Dupe',
+        concentration: 'EDP',
+        weight: 7,
+        vibe: 'Warm',
+        tint: '#ea580c',
+        notes: ['kastanje', 'vanille', 'kardemom', 'roze peper', 'amber']
+      },
+      {
+        id: 'coach-green',
+        house: 'Coach',
+        name: 'Coach Green',
+        segment: 'Designer',
+        concentration: 'EDT',
+        weight: 3,
+        vibe: 'Fris',
+        tint: '#22c55e',
+        notes: ['kiwi', 'bergamot', 'rozemarijn', 'cederhout', 'eikenmos']
+      }
+    ];
+
+    const NOTE_STYLE = {
+      ananas: { color: '#facc15', stage: 'Top' },
+      appel: { color: '#a3e635', stage: 'Top' },
+      bergamot: { color: '#fde047', stage: 'Top' },
+      grapefruit: { color: '#fb7185', stage: 'Top' },
+      kiwi: { color: '#4ade80', stage: 'Top' },
+      berk: { color: '#e2e8f0', stage: 'Hart' },
+      kaneel: { color: '#f97316', stage: 'Hart' },
+      kardemom: { color: '#34d399', stage: 'Hart' },
+      kastanje: { color: '#d97706', stage: 'Hart' },
+      saffraan: { color: '#fb923c', stage: 'Hart' },
+      amber: { color: '#f59e0b', stage: 'Basis' },
+      vanille: { color: '#fef08a', stage: 'Basis' },
+      eikenmos: { color: '#22c55e', stage: 'Basis' },
+      leer: { color: '#c2410c', stage: 'Basis' },
+      oud: { color: '#a855f7', stage: 'Basis' },
+      tabak: { color: '#b45309', stage: 'Basis' },
+      cederhout: { color: '#d6d3d1', stage: 'Basis' },
+      sandelhout: { color: '#fcd34d', stage: 'Basis' }
+    };
+
+    function getNoteStyle(note, idx) {
+      const key = note.toLowerCase().trim();
+      if (NOTE_STYLE[key]) return { name: note, ...NOTE_STYLE[key] };
+      const fallback = ['#38bdf8', '#f59e0b', '#c084fc', '#34d399', '#f472b6'];
+      return {
+        name: note,
+        color: fallback[idx % fallback.length],
+        stage: idx === 0 ? 'Top' : (idx === 1 ? 'Hart' : 'Basis')
+      };
+    }
+
+    function pickTint(notes, vibe, conc) {
+      const all = notes.join(' ').toLowerCase();
+      if (all.includes('kers') || all.includes('framboos')) return '#e11d48';
+      if (all.includes('oud') || all.includes('wierook')) return '#a855f7';
+      if (all.includes('leer') || all.includes('tabak') || all.includes('koffie')) return '#b45309';
+      if (all.includes('kiwi') || all.includes('groen') || all.includes('eikenmos') && vibe === 'Fris') return '#22c55e';
+      if (all.includes('ananas') || all.includes('citrus') || all.includes('bergamot')) return '#f59e0b';
+      if (conc === 'Elixir') return '#38bdf8';
+      return '#eab308';
+    }
+
+    // =========================================================================
+    // 2. TOESTAND & LAYERING-ENGINE
+    // =========================================================================
+    let vault = [...INITIAL_VAULT];
+    let selectedBottleId = 'afnan-supremacy-ce';
+    let activeSegment = 'Alle';
+    let activeCombi = null; // { tier, label, color, partner, reason, baseFirst, firstBottle, secondBottle }
+    let highlightedNote = null;
+
+    // 3D Camera & Animatie
+    let rotYaw = 0.42;
+    let rotPitch = 0.16;
+    let autoRotate = true;
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    let clock = 0;
+    let noteTargets = [];
+
+    function showVaultToast(msg) {
+      const el = document.getElementById('vaultToast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._vaultToastTimer);
+      window._vaultToastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function getSelectedBottle() {
+      return vault.find(b => b.id === selectedBottleId) || vault[0];
+    }
+
+    function sharedNotes(a, b) {
+      return a.notes.filter(n => b.notes.some(m => m.toLowerCase() === n.toLowerCase()));
+    }
+
+    // Bepaalt volgorde op concentratie (Extrait/Elixir eerst als anker, EDT/EDP erbovenop voor projectie)
+    function orderByConcentration(a, b) {
+      const rankA = (CONC_RANK[a.concentration] || 2) * 10 + a.weight;
+      const rankB = (CONC_RANK[b.concentration] || 2) * 10 + b.weight;
+      if (rankA >= rankB) {
+        return { first: a, second: b };
+      }
+      return { first: b, second: a };
+    }
+
+    function computeFourLayeringTiers(base) {
+      const pool = vault.filter(b => b.id !== base.id);
+      if (pool.length === 0) return [];
+      const used = new Set();
+
+      // GOED: veilige versterker met overlappende noten en vergelijkbare zwaarte
+      let good = null, goodScore = -999;
+      pool.forEach(b => {
+        const overlap = sharedNotes(base, b).length;
+        const diff = Math.abs(base.weight - b.weight);
+        const score = overlap * 4 - diff * 0.8 + (base.vibe === b.vibe ? 2 : 0);
+        if (score > goodScore) { goodScore = score; good = b; }
+      });
+      if (good) used.add(good.id);
+
+      // BETER: concentratie-stapeling (bijv. EDP op EDT of Extrait/Elixir met lichtere laag)
+      let better = null, betterScore = -999;
+      pool.forEach(b => {
+        if (used.has(b.id)) return;
+        const rA = CONC_RANK[base.concentration] || 2;
+        const rB = CONC_RANK[b.concentration] || 2;
+        const concGap = Math.abs(rA - rB);
+        const overlap = sharedNotes(base, b).length;
+        const score = concGap * 4.5 + overlap * 2.5;
+        if (score > betterScore) { betterScore = score; better = b; }
+      });
+      if (better) used.add(better.id);
+
+      // BEST: kruisbestuiving tussen categorieën (Dupe / Niche / Designer)
+      let best = null, bestScore = -999;
+      pool.forEach(b => {
+        if (used.has(b.id)) return;
+        const crossCat = base.segment !== b.segment ? 5 : 0;
+        const overlap = sharedNotes(base, b).length;
+        const score = crossCat + overlap * 3 + (b.weight >= 6 ? 1.5 : 0);
+        if (score > bestScore) { bestScore = score; best = b; }
+      });
+      if (best) used.add(best.id);
+
+      // GLOEDNIEUW: verrassend contrast in warmte/zwaarte of notenrichting
+      let fresh = null, freshScore = -999;
+      pool.forEach(b => {
+        if (used.has(b.id)) return;
+        const wDiff = Math.abs(base.weight - b.weight);
+        const oppVibe = (
+          (base.vibe === 'Fris' && (b.vibe === 'Warm' || b.vibe === 'Donker')) ||
+          ((base.vibe === 'Warm' || base.vibe === 'Donker') && b.vibe === 'Fris')
+        ) ? 5 : 0;
+        const score = wDiff * 1.6 + oppVibe;
+        if (score > freshScore) { freshScore = score; fresh = b; }
+      });
+
+      const list = [];
+      if (good) {
+        const ord = orderByConcentration(base, good);
+        const ov = sharedNotes(base, good);
+        list.push({
+          tier: 'GOED',
+          label: 'Veilige Versterker',
+          color: 'emerald',
+          partner: good,
+          firstBottle: ord.first,
+          secondBottle: ord.second,
+          reason: ov.length
+            ? `Versterkt ${ov.slice(0, 2).join(' & ')} met ${good.concentration}-body (${good.house}).`
+            : `Sluit qua zwaarte en sfeer strak aan bij ${good.house} ${good.name}.`
+        });
+      }
+      if (better) {
+        const ord = orderByConcentration(base, better);
+        list.push({
+          tier: 'BETER',
+          label: 'Concentratie-Stapel',
+          color: 'sky',
+          partner: better,
+          firstBottle: ord.first,
+          secondBottle: ord.second,
+          reason: `Koppelt ${ord.first.concentration} (basis) aan ${ord.second.concentration} (toplaag) voor meer houdbaarheid en projectie.`
+        });
+      }
+      if (best) {
+        const ord = orderByConcentration(base, best);
+        list.push({
+          tier: 'BEST',
+          label: `${base.segment} × ${best.segment}`,
+          color: 'amber',
+          partner: best,
+          firstBottle: ord.first,
+          secondBottle: ord.second,
+          reason: `Kruisbestuiving tussen ${base.house} en ${best.house}: diepe basis met een levendige bovenlaag.`
+        });
+      }
+      if (fresh) {
+        const ord = orderByConcentration(base, fresh);
+        list.push({
+          tier: 'GLOEDNIEUW',
+          label: 'Tegenpool-Twist',
+          color: 'purple',
+          partner: fresh,
+          firstBottle: ord.first,
+          secondBottle: ord.second,
+          reason: `Onverwacht contrast (${base.vibe} ${base.weight}/10 × ${fresh.vibe} ${fresh.weight}/10) voor een eigen signatuur.`
+        });
+      }
+      return list;
+    }
+
+    // =========================================================================
+    // 3. UI RENDERING: VITRINE, 3D BADGES & HUD DASHBOARD
+    // =========================================================================
+    function setSegment(seg) {
+      activeSegment = seg;
+      document.querySelectorAll('.seg-pill').forEach(btn => {
+        if (btn.dataset.seg === seg) {
+          btn.className = 'seg-pill px-2.5 py-1 rounded-lg text-[11px] font-mono bg-amber-400/20 text-amber-200 border border-amber-400/45 transition';
+        } else {
+          btn.className = 'seg-pill px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/[0.04] text-amber-100/70 border border-amber-500/15 hover:text-amber-100 transition';
+        }
+      });
+      renderShelfVitrine();
+    }
+
+    function renderShelfVitrine() {
+      const q = document.getElementById('vaultSearch').value.trim().toLowerCase();
+      const conc = document.getElementById('concSelect').value;
+
+      const filtered = vault.filter(b => {
+        if (activeSegment !== 'Alle' && b.segment !== activeSegment) return false;
+        if (conc !== 'Alle' && b.concentration !== conc) return false;
+        if (q) {
+          const blob = `${b.house} ${b.name} ${b.segment} ${b.concentration} ${b.notes.join(' ')}`.toLowerCase();
+          if (!blob.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('vaultCounterBadge').textContent = `${vault.length} flessen in vitrine`;
+      const grid = document.getElementById('shelfBottleGrid');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-amber-100/60">Geen flessen gevonden. Klik op <strong class="text-amber-300">+ Nieuwe Fles</strong> om er één toe te voegen.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(b => {
+        const selected = b.id === selectedBottleId;
+        return `
+          <button
+            type="button"
+            onclick="selectVaultBottle('${b.id}')"
+            class="group text-left rounded-xl p-2.5 border transition flex flex-col justify-between gap-2 ${selected ? 'bg-amber-400/15 border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.22)]' : 'bg-[#120b07]/85 hover:bg-[#1e130c] border-amber-500/20'}"
+          >
+            <!-- Miniatuur boetiekflesje -->
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="w-6 h-8 rounded-md border border-amber-100/35 relative overflow-hidden flex items-end justify-center shrink-0" style="background: rgba(255,255,255,0.04);">
+                <div class="w-full transition-all" style="height: ${Math.min(90, 45 + b.weight * 4)}%; background: ${b.tint}; opacity: 0.85;"></div>
+                <span class="absolute -top-1 w-2.5 h-1.5 rounded-t-sm bg-amber-300/80"></span>
+              </div>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-amber-200 border border-amber-400/20">${b.concentration}</span>
+            </div>
+
+            <div class="min-w-0">
+              <div class="text-[9px] font-mono uppercase tracking-wider text-amber-300/70 truncate">${b.house}</div>
+              <div class="text-xs font-semibold text-amber-50 truncate">${b.name}</div>
+              <div class="text-[10px] text-amber-100/55 mt-0.5">${b.segment} • Zwaarte ${b.weight}/10</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectVaultBottle(id) {
+      selectedBottleId = id;
+      activeCombi = null;
+      highlightedNote = null;
+      renderAll();
+    }
+
+    function selectLayeringCombi(idx) {
+      const tiers = window._activeTiers || [];
+      if (!tiers[idx]) return;
+      activeCombi = tiers[idx];
+      renderDashboard();
+      updateStageHeader();
+      showVaultToast(`${activeCombi.tier}: ${activeCombi.firstBottle.name} + ${activeCombi.secondBottle.name}`);
+    }
+
+    function clearCombi() {
+      activeCombi = null;
+      renderDashboard();
+      updateStageHeader();
+    }
+
+    function toggleRotation() {
+      autoRotate = !autoRotate;
+      const btn = document.getElementById('btnRotateToggle');
+      btn.textContent = `↻ Auto-Draaien: ${autoRotate ? 'AAN' : 'UIT'}`;
+      btn.className = autoRotate
+        ? 'px-2.5 py-1 rounded-lg text-[10px] font-mono bg-amber-400/15 text-amber-200 border border-amber-400/35 hover:bg-amber-400/25 transition'
+        : 'px-2.5 py-1 rounded-lg text-[10px] font-mono bg-white/[0.05] text-amber-100/60 border border-amber-500/20 hover:text-amber-100 transition';
+    }
+
+    function resetBottleView() {
+      rotYaw = 0.42;
+      rotPitch = 0.16;
+      highlightedNote = null;
+      document.getElementById('floatingNoteStatus').textContent = 'Sleep de 3D-fles of tik op een noot';
+      renderDashboard();
+      showVaultToast('3D-hoek gereset');
+    }
+
+    function updateStageHeader() {
+      const bottle = getSelectedBottle();
+      const rank = CONC_RANK[bottle.concentration] || 2;
+      document.getElementById('stageBottleLabel').textContent = `${bottle.house.toUpperCase()} — ${bottle.name.toUpperCase()}`;
+      document.getElementById('stageConcReadout').textContent = `${bottle.concentration} • Niveau ${rank}/4`;
+
+      const tag = document.getElementById('stageCombiTag');
+      if (activeCombi) {
+        tag.textContent = `COMBI: ${activeCombi.tier} (+ ${activeCombi.partner.name})`;
+        tag.classList.remove('hidden');
+      } else {
+        tag.classList.add('hidden');
+      }
+    }
+
+    function renderDashboard() {
+      const bottle = getSelectedBottle();
+      const card = document.getElementById('hudBottleCard');
+
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-mono uppercase tracking-widest text-amber-300 font-semibold">${bottle.house}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-400/15 text-amber-200 border border-amber-400/30">${bottle.segment}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-amber-50 border border-white/15 font-semibold">${bottle.concentration}</span>
+            </div>
+            <h1 class="text-lg font-bold text-amber-50 mt-1">${bottle.name}</h1>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[10px] font-mono text-amber-200/60">SFEER</div>
+            <div class="text-xs font-mono font-semibold text-amber-200">${bottle.vibe} (${bottle.weight}/10)</div>
+          </div>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-amber-500/15">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-amber-200/70 mb-2">Geurnoten (klik om uit te lichten)</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${bottle.notes.map((n, idx) => {
+              const st = getNoteStyle(n, idx);
+              const active = highlightedNote === n;
+              return `
+                <button
+                  type="button"
+                  onclick="toggleHighlightNote('${n.replace(/'/g, "\\'")}')"
+                  class="px-2.5 py-1 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition ${active ? 'bg-amber-400/20 border-amber-300 text-white' : 'bg-black/40 hover:bg-white/[0.07] border-amber-500/20 text-amber-100/90'}"
+                >
+                  <span class="w-2 h-2 rounded-full" style="background:${st.color}"></span>
+                  <span>${n}</span>
+                  <span class="text-[10px] font-mono text-amber-200/55">${st.stage}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      // 4 Layering Niveaus
+      const tiers = computeFourLayeringTiers(bottle);
+      window._activeTiers = tiers;
+
+      document.getElementById('btnResetCombi').classList.toggle('hidden', !activeCombi);
+
+      const tierStyles = {
+        emerald: 'border-emerald-400/35 hover:border-emerald-300 bg-emerald-500/[0.06] text-emerald-300',
+        sky: 'border-sky-400/35 hover:border-sky-300 bg-sky-500/[0.06] text-sky-300',
+        amber: 'border-amber-400/40 hover:border-amber-300 bg-amber-500/[0.08] text-amber-300',
+        purple: 'border-purple-400/35 hover:border-purple-300 bg-purple-500/[0.06] text-purple-300'
+      };
+
+      const listEl = document.getElementById('layeringTiersList');
+      listEl.innerHTML = tiers.map((t, i) => {
+        const isChosen = activeCombi && activeCombi.tier === t.tier;
+        const badgeCls = tierStyles[t.color] || tierStyles.amber;
+        return `
+          <button
+            type="button"
+            onclick="selectLayeringCombi(${i})"
+            class="w-full text-left rounded-xl p-3 border transition ${badgeCls} ${isChosen ? 'ring-2 ring-amber-300/80' : ''}"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-mono font-bold tracking-wide">${t.tier}</span>
+              <span class="text-[10px] font-mono text-amber-100/70">${t.label}</span>
+            </div>
+            <div class="text-xs font-bold text-amber-50 mt-1">
+              ${bottle.name} <span class="text-amber-300">+</span> ${t.partner.house} ${t.partner.name}
+              <span class="text-[10px] font-mono text-amber-200/70">(${t.partner.concentration})</span>
+            </div>
+            <p class="text-[11px] text-amber-100/75 mt-1 leading-snug">${t.reason}</p>
+          </button>
+        `;
+      }).join('');
+
+      // Concentratie- & Spraybox
+      const ruleBox = document.getElementById('stackingRuleBox');
+      if (activeCombi) {
+        const f = activeCombi.firstBottle;
+        const s = activeCombi.secondBottle;
+        const spraysFirst = (CONC_RANK[f.concentration] >= 4 || f.weight >= 8) ? '1–2 sprays' : '2 sprays';
+        const spraysSecond = s.weight <= 4 ? '2–3 sprays' : '1–2 sprays';
+        ruleBox.innerHTML = `
+          <div class="text-[10px] font-mono uppercase tracking-wider text-amber-300 font-semibold mb-1">
+            Laagvolgorde (${activeCombi.tier})
+          </div>
+          <div><strong class="text-amber-200">1. Basis (huid/borst):</strong> ${spraysFirst} <strong>${f.house} ${f.name}</strong> (${f.concentration})</div>
+          <div class="mt-0.5"><strong class="text-amber-200">2. Toplaag (nek/kleding):</strong> ${spraysSecond} <strong>${s.house} ${s.name}</strong> (${s.concentration})</div>
+        `;
+      } else {
+        ruleBox.innerHTML = `
+          <div class="text-[10px] font-mono uppercase tracking-wider text-amber-300 font-semibold mb-1">Concentratieregel</div>
+          <div>Hogere concentratie (<span class="font-mono text-amber-200">Extrait / Elixir / EDP</span>) zet de stevige basis neer; lichtere lagen (<span class="font-mono text-amber-200">EDT / frisse EDP</span>) geven opening en lucht erbovenop. Tik op een niveau hierboven om de combi te activeren.</div>
+        `;
+      }
+    }
+
+    function toggleHighlightNote(noteName) {
+      highlightedNote = highlightedNote === noteName ? null : noteName;
+      const statusEl = document.getElementById('floatingNoteStatus');
+      if (highlightedNote) {
+        const idx = getSelectedBottle().notes.indexOf(highlightedNote);
+        const st = getNoteStyle(highlightedNote, Math.max(0, idx));
+        statusEl.textContent = `${highlightedNote.toUpperCase()} (${st.stage}-noot)`;
+      } else {
+        statusEl.textContent = 'Sleep de 3D-fles of tik op een noot';
+      }
+      renderDashboard();
+    }
+
+    function renderAll() {
+      renderShelfVitrine();
+      updateStageHeader();
+      renderDashboard();
+    }
+
+    // =========================================================================
+    // 4. NIEUWE FLES MODAL
+    // =========================================================================
+    function openAddModal() {
+      const m = document.getElementById('addModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeAddModal() {
+      const m = document.getElementById('addModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function insertNote(tag) {
+      const inp = document.getElementById('fNotes');
+      const cur = inp.value.trim();
+      if (!cur) inp.value = tag;
+      else if (!cur.toLowerCase().includes(tag)) inp.value = cur.replace(/,\s*$/, '') + ', ' + tag;
+    }
+
+    function handleAddBottle(e) {
+      e.preventDefault();
+      const house = document.getElementById('fHouse').value.trim();
+      const name = document.getElementById('fName').value.trim();
+      const segment = document.getElementById('fSegment').value;
+      const concentration = document.getElementById('fConc').value;
+      const weight = parseInt(document.getElementById('fWeight').value, 10);
+      const vibe = document.getElementById('fVibe').value;
+      const notes = document.getElementById('fNotes').value
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean);
+
+      const finalNotes = notes.length ? notes : ['amber', 'hout'];
+      const newBottle = {
+        id: 'vault-' + Date.now(),
+        house,
+        name,
+        segment,
+        concentration,
+        weight,
+        vibe,
+        tint: pickTint(finalNotes, vibe, concentration),
+        notes: finalNotes
+      };
+
+      vault.unshift(newBottle);
+      selectedBottleId = newBottle.id;
+      activeCombi = null;
+      highlightedNote = null;
+      closeAddModal();
+      document.getElementById('addForm').reset();
+      document.getElementById('fWeightVal').textContent = '7';
+      renderAll();
+      showVaultToast(`${house} ${name} toegevoegd aan de vitrine!`);
+    }
+
+    // =========================================================================
+    // 5. 3D BOTTLE INSPECTOR & ORBITING NOTES CANVAS
+    // =========================================================================
+    const canvas = document.getElementById('inspectorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function fitCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', fitCanvas);
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      // Controleer tik/klik op zwevende nootbol
+      for (const nt of noteTargets) {
+        const dx = px - nt.x;
+        const dy = py - nt.y;
+        if (dx * dx + dy * dy <= (nt.r + 7) * (nt.r + 7)) {
+          toggleHighlightNote(nt.note);
+          return;
+        }
+      }
+
+      dragging = true;
+      autoRotate = false;
+      const btn = document.getElementById('btnRotateToggle');
+      btn.textContent = '↻ Auto-Draaien: UIT';
+      btn.className = 'px-2.5 py-1 rounded-lg text-[10px] font-mono bg-white/[0.05] text-amber-100/60 border border-amber-500/20 hover:text-amber-100 transition';
+      lastX = px;
+      lastY = py;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      rotYaw += (px - lastX) * 0.012;
+      rotPitch = Math.max(-0.45, Math.min(0.55, rotPitch + (py - lastY) * 0.008));
+      lastX = px;
+      lastY = py;
+    });
+
+    window.addEventListener('pointerup', () => {
+      dragging = false;
+    });
+
+    function draw3DFlacon(cx, cy, scale, yaw, pitch, bottle, isSecondary = false) {
+      const w = 74 * scale;
+      const h = 98 * scale;
+      const d = 44 * scale;
+      const capH = 26 * scale;
+
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+      function p3(x, y, z) {
+        const rx = x * cosY - z * sinY;
+        const rz = x * sinY + z * cosY;
+        const ry = y * cosP - rz * sinP;
+        const fz = y * sinP + rz * cosP;
+        const k = 420 / (420 + fz);
+        return { x: cx + rx * k, y: cy + ry * k, z: fz };
+      }
+
+      const hw = w / 2, hh = h / 2, hd = d / 2;
+      const box = [
+        p3(-hw, -hh, -hd), p3(hw, -hh, -hd), p3(hw, -hh, hd), p3(-hw, -hh, hd),
+        p3(-hw, hh, -hd),  p3(hw, hh, -hd),  p3(hw, hh, hd),  p3(-hw, hh, hd)
+      ];
+
+      ctx.save();
+      if (isSecondary) ctx.globalAlpha = 0.45;
+
+      // Vloeistof binnenin
+      const fillRatio = Math.min(0.9, Math.max(0.35, 0.48 + bottle.weight * 0.04));
+      const liqTop = hh - h * fillRatio;
+      const inset = 4 * scale;
+      const liq = [
+        p3(-hw + inset, liqTop, -hd + inset),
+        p3(hw - inset, liqTop, -hd + inset),
+        p3(hw - inset, liqTop, hd - inset),
+        p3(-hw + inset, liqTop, hd - inset),
+        p3(-hw + inset, hh - inset, -hd + inset),
+        p3(hw - inset, hh - inset, -hd + inset),
+        p3(hw - inset, hh - inset, hd - inset),
+        p3(-hw + inset, hh - inset, hd - inset)
+      ];
+
+      const liqGrad = ctx.createLinearGradient(0, liqTop + cy, 0, hh + cy);
+      liqGrad.addColorStop(0, bottle.tint);
+      liqGrad.addColorStop(1, '#120b07');
+      ctx.fillStyle = liqGrad;
+      ctx.globalAlpha = isSecondary ? 0.35 : 0.84;
+      ctx.beginPath();
+      ctx.moveTo(liq[7].x, liq[7].y);
+      ctx.lineTo(liq[6].x, liq[6].y);
+      ctx.lineTo(liq[2].x, liq[2].y);
+      ctx.lineTo(liq[3].x, liq[3].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glaslichaam & gouden/warme rand
+      ctx.globalAlpha = isSecondary ? 0.45 : 0.92;
+      ctx.strokeStyle = isSecondary ? 'rgba(243, 202, 130, 0.45)' : 'rgba(255, 243, 214, 0.5)';
+      ctx.lineWidth = 1.4 * scale;
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.05)';
+
+      ctx.beginPath();
+      ctx.moveTo(box[3].x, box[3].y);
+      ctx.lineTo(box[2].x, box[2].y);
+      ctx.lineTo(box[6].x, box[6].y);
+      ctx.lineTo(box[7].x, box[7].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Bovenrand flacon
+      ctx.beginPath();
+      ctx.moveTo(box[0].x, box[0].y);
+      ctx.lineTo(box[1].x, box[1].y);
+      ctx.lineTo(box[2].x, box[2].y);
+      ctx.lineTo(box[3].x, box[3].y);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Dop
+      const capBot = -hh - 5 * scale;
+      const capTop = capBot - capH;
+      const chw = w * 0.24, chd = d * 0.24;
+      const cap = [
+        p3(-chw, capTop, -chd), p3(chw, capTop, -chd), p3(chw, capTop, chd), p3(-chw, capTop, chd),
+        p3(-chw, capBot, -chd), p3(chw, capBot, -chd), p3(chw, capBot, chd), p3(-chw, capBot, chd)
+      ];
+
+      ctx.fillStyle = '#24150c';
+      ctx.strokeStyle = 'rgba(243, 202, 130, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(cap[7].x, cap[7].y);
+      ctx.lineTo(cap[6].x, cap[6].y);
+      ctx.lineTo(cap[2].x, cap[2].y);
+      ctx.lineTo(cap[3].x, cap[3].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (!isSecondary) {
+        const badge = p3(0, 6 * scale, hd + 1);
+        ctx.fillStyle = '#fff8eb';
+        ctx.font = `bold ${Math.max(9, Math.round(10 * scale))}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText(bottle.concentration, badge.x, badge.y);
+      }
+
+      ctx.restore();
+    }
+
+    function drawScene() {
+      clock += 0.016;
+      if (autoRotate && !dragging) {
+        rotYaw += 0.007;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const bottle = getSelectedBottle();
+      const cx = activeCombi ? w * 0.42 : w * 0.5;
+      const cy = h * 0.55;
+
+      // Warme boetiek-spotgloei
+      const spot = ctx.createRadialGradient(cx, cy - 20, 8, cx, cy, Math.max(w, h) * 0.55);
+      spot.addColorStop(0, `${bottle.tint}33`);
+      spot.addColorStop(0.5, 'rgba(212, 163, 89, 0.07)');
+      spot.addColorStop(1, 'rgba(7, 5, 3, 0)');
+      ctx.fillStyle = spot;
+      ctx.fillRect(0, 0, w, h);
+
+      // Notenhouten sokkelring
+      ctx.strokeStyle = 'rgba(243, 202, 130, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 62, 78, 18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Zwevende noten op de achtergrond
+      const notesList = activeCombi
+        ? [...new Set([...bottle.notes, ...activeCombi.partner.notes])].slice(0, 8)
+        : bottle.notes.slice(0, 7);
+
+      noteTargets = [];
+      notesList.forEach((n, idx) => {
+        const st = getNoteStyle(n, idx);
+        const angle = (idx / notesList.length) * Math.PI * 2 + clock * 0.26 + rotYaw * 0.25;
+        const rx = w * 0.35;
+        const ry = h * 0.27;
+        const floatY = Math.sin(clock * 1.5 + idx) * 6;
+
+        const nx = w * 0.5 + Math.cos(angle) * rx;
+        const ny = h * 0.5 + Math.sin(angle) * ry * 0.65 + floatY;
+        const isLit = highlightedNote === n;
+        const r = isLit ? 14 : 10.5;
+
+        noteTargets.push({ x: nx, y: ny, r, note: n });
+
+        ctx.save();
+        ctx.strokeStyle = isLit ? `${st.color}99` : 'rgba(243, 202, 130, 0.08)';
+        ctx.lineWidth = isLit ? 1.5 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+
+        ctx.fillStyle = `${st.color}2e`;
+        ctx.strokeStyle = isLit ? '#ffffff' : st.color;
+        ctx.lineWidth = isLit ? 2 : 1.3;
+        ctx.beginPath();
+        ctx.arc(nx, ny, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = `${isLit ? 'bold ' : ''}10px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isLit ? '#ffffff' : 'rgba(255, 246, 228, 0.85)';
+        ctx.textAlign = 'center';
+        ctx.fillText(n, nx, ny + r + 11);
+        ctx.restore();
+      });
+
+      // Tweede fles bij actieve combi
+      if (activeCombi) {
+        draw3DFlacon(
+          w * 0.68,
+          h * 0.58 + Math.sin(clock * 1.4) * 2,
+          0.76,
+          -rotYaw * 0.8,
+          rotPitch,
+          activeCombi.partner,
+          true
+        );
+      }
+
+      // Hoofd 3D-fles
+      draw3DFlacon(
+        cx,
+        cy + Math.cos(clock * 1.4) * 2,
+        1.02,
+        rotYaw,
+        rotPitch,
+        bottle,
+        false
+      );
+
+      requestAnimationFrame(drawScene);
+    }
+
+    window.onload = function () {
+      fitCanvas();
+      renderAll();
+      drawScene();
+    };
+  </script>
+</body>
+</html>
