@@ -91,6 +91,13 @@ const NOTE_PALETTE: Record<string, Omit<NoteMeta, 'name'>> = {
   ambrette: { color: '#CBD5E1', glyph: '✦', layer: 'Hart', family: 'Muskus' },
   'gedroogd fruit': { color: '#B45309', glyph: '✦', layer: 'Hart', family: 'Fruitig / Warm' },
   kruiden: { color: '#EA580C', glyph: '✦', layer: 'Hart', family: 'Kruidig' },
+  mandarijn: { color: '#FB923C', glyph: '🍊', layer: 'Top', family: 'Citrus' },
+  mango: { color: '#F59E0B', glyph: '🥭', layer: 'Top', family: 'Tropisch Fruitig' },
+  cognac: { color: '#B45309', glyph: '🥃', layer: 'Hart', family: 'Boozy / Warm' },
+  'bourbon vanille': { color: '#FBBF24', glyph: '🌼', layer: 'Basis', family: 'Zoet / Oriëntaals' },
+  guaiachout: { color: '#78350F', glyph: '🪵', layer: 'Basis', family: 'Hout / Rokerig' },
+  'benzoë': { color: '#D97706', glyph: '🔶', layer: 'Basis', family: 'Hars / Warm' },
+  'warm hout': { color: '#92400E', glyph: '🪵', layer: 'Basis', family: 'Hout' },
 };
 
 export function getNoteMeta(noteName: string, index: number): NoteMeta {

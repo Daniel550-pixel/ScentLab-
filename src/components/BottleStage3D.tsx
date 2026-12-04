@@ -20,6 +20,7 @@ import {
   Volume2,
   VolumeX,
   Sparkles,
+  Wind,
 } from 'lucide-react';
 import { AtelierSoundscapeEngine } from '../utils/atelierSoundscape';
 import {
@@ -41,6 +42,7 @@ import {
   CarouselBehindBottleAura,
   CarouselHudForeground,
 } from './CarouselOrbitOverlay';
+import { ScentAtmosphereOverlay } from './ScentAtmosphereOverlay';
 import {
   BOUTIQUE_CAMERA_PRESETS,
   BoutiquePresetKey,
@@ -143,6 +145,7 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
   const [keyAngleOffsetDeg, setKeyAngleOffsetDeg] = useState(0);
   const [soundscapeEnabled, setSoundscapeEnabled] = useState(false);
   const [soundscapeVolume, setSoundscapeVolume] = useState(0.45);
+  const [scentAtmosphereEnabled, setScentAtmosphereEnabled] = useState(true);
   const soundscapeRef = useRef<AtelierSoundscapeEngine | null>(null);
 
   useEffect(() => {
@@ -1628,6 +1631,23 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
             <span>Lighting Studio</span>
           </button>
 
+          {stageMode !== 'walkthrough' && (
+            <button
+              type="button"
+              onClick={() => setScentAtmosphereEnabled((prev) => !prev)}
+              aria-pressed={scentAtmosphereEnabled}
+              title="Schakel fysica-gestuurde parfumnevel achter de 3D-flacon"
+              className={`px-3 py-1 rounded-full text-[11px] font-mono border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                scentAtmosphereEnabled
+                  ? 'bg-[#D7E2EA]/18 border-[#D7E2EA]/50 text-[#D7E2EA]'
+                  : 'bg-transparent border-[#D7E2EA]/25 text-[#D7E2EA]/75 hover:text-[#D7E2EA]'
+              }`}
+            >
+              <Wind className="w-3.5 h-3.5" />
+              <span>{scentAtmosphereEnabled ? 'Scent Mist: Aan' : 'Scent Mist: Uit'}</span>
+            </button>
+          )}
+
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -1867,6 +1887,28 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
               }}
             />
           </>
+        )}
+
+        {/* Physics-driven Scent Atmosphere mist/vapor overlay strictly behind the 3D bottle */}
+        {stageMode !== 'walkthrough' && (
+          <ScentAtmosphereOverlay
+            bottle={bottle}
+            partnerBottle={
+              stageMode === 'inspector' && activePairing && showLayerGhost
+                ? activePairing.partner
+                : null
+            }
+            enabled={scentAtmosphereEnabled}
+            layout={
+              stageMode === 'inspector' && activePairing && showLayerGhost
+                ? 'dual'
+                : 'single'
+            }
+            originY={stageMode === 'carousel' ? 0.5 : 0.58}
+            intensity={stageMode === 'carousel' && !carouselSettled ? 0.65 : 1}
+            burstKey={`${bottle.id}-${activePairing?.partner.id || 'solo'}-${stageMode}`}
+            className="z-[2]"
+          />
         )}
 
         {/* Dedicated isolated WebGL mount container */}

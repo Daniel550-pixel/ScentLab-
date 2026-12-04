@@ -19,12 +19,25 @@ import { ScentJournal } from './components/ScentJournal';
 import { ScentDiscoveryQuiz } from './components/ScentDiscoveryQuiz';
 import { SensoryMoodboard } from './components/SensoryMoodboard';
 import { StudioShowcaseView } from './components/StudioShowcaseView';
+import { MiddleEastLayeringStudio } from './components/MiddleEastLayeringStudio';
+import { HouseHeritageArchive } from './components/HouseHeritageArchive';
+import { LayeringRole } from './data/middleEastLayeringSystem';
+import { evaluateMacerationMaturity } from './data/olfactoryEngineering';
 
-type AppTab = 'showcase' | 'lab' | 'quiz' | 'matrix' | 'tester' | 'concentration';
+type AppTab =
+  | 'layering4d'
+  | 'heritage'
+  | 'showcase'
+  | 'lab'
+  | 'quiz'
+  | 'matrix'
+  | 'tester'
+  | 'concentration';
 
 const CUSTOM_BOTTLES_KEY = 'scentlab_custom_bottles_v2';
 const OWNED_MAP_KEY = 'scentlab_owned_map_v2';
 const SENSORY_TAGS_KEY = 'scentlab_sensory_tags_v1';
+const MACERATION_DATES_KEY = 'scentlab_maceration_dates_v1';
 
 export default function App() {
   const baseDb = useMemo(() => buildUnifiedDatabase(), []);
@@ -70,18 +83,37 @@ export default function App() {
     return {};
   });
 
+  const [macerationDates, setMacerationDates] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(MACERATION_DATES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // Negeer leesfouten
+    }
+    return {};
+  });
+
   const allBottles = useMemo(() => {
     const combined = [...customBottles, ...baseDb.catalog];
     return combined.map((b) => {
       const owned = b.id in ownedOverrides ? ownedOverrides[b.id] : b.owned;
       const sensoryMetadata = b.sensoryMetadata ?? sensoryTagOverrides[b.id];
+      const loggedSprayDate = macerationDates[b.id];
+      const maturity = loggedSprayDate
+        ? evaluateMacerationMaturity(b, loggedSprayDate)
+        : null;
       return {
         ...b,
         owned,
         ...(sensoryMetadata ? { sensoryMetadata } : {}),
+        ...(loggedSprayDate ? { macerationFirstSprayDate: loggedSprayDate } : {}),
+        ...(maturity ? { macerationRichness: maturity.liquidRichnessFactor } : {}),
       };
     });
-  }, [customBottles, baseDb.catalog, ownedOverrides, sensoryTagOverrides]);
+  }, [customBottles, baseDb.catalog, ownedOverrides, sensoryTagOverrides, macerationDates]);
 
   const partnerLookup = useMemo(() => {
     const map: Record<string, Fragrance> = { ...baseDb.partnerLookup };
@@ -91,9 +123,9 @@ export default function App() {
     return map;
   }, [baseDb.partnerLookup, allBottles]);
 
-  const [activeTab, setActiveTab] = useState<AppTab>('showcase');
+  const [activeTab, setActiveTab] = useState<AppTab>('layering4d');
   const [selectedId, setSelectedId] = useState<string>(
-    baseDb.catalog[0]?.id || 'matrix-base-1-dior-sauvage-edt'
+    'fa-liquid-brun'
   );
   const [activePairing, setActivePairing] = useState<LayeringTierResult | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -105,6 +137,11 @@ export default function App() {
   const [moodboardBackdropKey, setMoodboardBackdropKey] =
     useState<MoodboardBackdropKey>('fresh_citrus');
   const [showBackdropIn3D, setShowBackdropIn3D] = useState(false);
+  const [layerPairRequest, setLayerPairRequest] = useState<{
+    baseId?: string;
+    topId?: string;
+    nonce: number;
+  } | null>(null);
 
   useEffect(() => {
     try {
@@ -129,6 +166,14 @@ export default function App() {
       // Negeer opslagfouten
     }
   }, [sensoryTagOverrides]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MACERATION_DATES_KEY, JSON.stringify(macerationDates));
+    } catch {
+      // Negeer opslagfouten
+    }
+  }, [macerationDates]);
 
   useEffect(() => {
     if (baseDb.validationIssues.length > 0) {
@@ -211,10 +256,31 @@ export default function App() {
     showToast('Visuele metadatatag gewist.');
   };
 
+  const handleSetFirstSprayDate = (bottleId: string, isoDate: string | null) => {
+    setMacerationDates((prev) => {
+      const next = { ...prev };
+      if (!isoDate) {
+        delete next[bottleId];
+      } else {
+        next[bottleId] = isoDate;
+      }
+      return next;
+    });
+    const target = allBottles.find((b) => b.id === bottleId);
+    if (target) {
+      showToast(
+        isoDate
+          ? `Eerste spraydatum (${isoDate}) gelogd voor ${target.name}; 3D vloeistof bijgewerkt.`
+          : `Maceratiedatum gewist voor ${target.name}.`
+      );
+    }
+  };
+
   const handleResetCustom = () => {
     setCustomBottles([]);
     setOwnedOverrides({});
     setSensoryTagOverrides({});
+    setMacerationDates({});
     setSelectedId(baseDb.catalog[0]?.id || '');
     setActivePairing(null);
     showToast('Standaardcollectie en Excel-database hersteld.');
@@ -269,6 +335,8 @@ export default function App() {
   );
 
   const navItems: { key: AppTab; label: string }[] = [
+    { key: 'layering4d', label: '4D Layering' },
+    { key: 'heritage', label: 'House & Heritage' },
     { key: 'showcase', label: 'Studio' },
     { key: 'lab', label: '3D Lab' },
     { key: 'quiz', label: 'Discovery Quiz' },
@@ -277,19 +345,29 @@ export default function App() {
     { key: 'concentration', label: 'Concentratie' },
   ];
 
+  const isMidnightNavyTab = activeTab === 'layering4d' || activeTab === 'heritage';
+
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#0C0C0C] text-[#D7E2EA] font-kanit selection:bg-[#BBCCD7]/25 selection:text-white"
+      className={`min-h-screen flex flex-col text-[#D7E2EA] font-kanit selection:bg-[#BBCCD7]/25 selection:text-white ${
+        isMidnightNavyTab ? 'bg-[#051326]' : 'bg-[#0C0C0C]'
+      }`}
       style={{ overflowX: 'clip' }}
     >
       {/* Top 3-Zone Editorial Studio Header */}
-      <header className="sticky top-0 z-30 border-b border-[#D7E2EA]/15 bg-[#0C0C0C]/95 backdrop-blur-md">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
+          isMidnightNavyTab
+            ? 'border-white/12 bg-[#051326]/92'
+            : 'border-[#D7E2EA]/15 bg-[#0C0C0C]/95'
+        }`}
+      >
         <div className="max-w-[1560px] mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-8">
           <a
-            href="#studio"
+            href="#layering4d"
             onClick={(e) => {
               e.preventDefault();
-              setActiveTab('showcase');
+              setActiveTab('layering4d');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="hero-heading font-kanit text-xl sm:text-2xl font-black uppercase tracking-tight whitespace-nowrap shrink-0"
@@ -330,6 +408,49 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1">
+        {activeTab === 'layering4d' && (
+          <MiddleEastLayeringStudio
+            bottles={allBottles}
+            externalPairRequest={layerPairRequest}
+            firstSprayDates={macerationDates}
+            onSetFirstSprayDate={handleSetFirstSprayDate}
+            onOpenHeritage={() => {
+              setActiveTab('heritage');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenBottleInLab={(bottleId) => {
+              handleSelectBottle(bottleId);
+              setActiveTab('lab');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === 'heritage' && (
+          <HouseHeritageArchive
+            bottles={allBottles}
+            onOpenBottleInLab={(bottleId) => {
+              handleSelectBottle(bottleId);
+              setActiveTab('lab');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onLoadIntoLayering={(bottleId: string, role: LayeringRole) => {
+              setLayerPairRequest({
+                baseId: role === 'base_anchor' ? bottleId : undefined,
+                topId: role === 'top_lift' ? bottleId : undefined,
+                nonce: Date.now(),
+              });
+              setActiveTab('layering4d');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              const target = allBottles.find((b) => b.id === bottleId);
+              if (target) {
+                showToast(`${target.house} ${target.name} geladen in 4D Layering.`);
+              }
+            }}
+          />
+        )}
+
         {activeTab === 'showcase' && (
           <StudioShowcaseView
             bottles={allBottles}

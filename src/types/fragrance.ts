@@ -65,6 +65,8 @@ export interface Fragrance {
   isPartnerOnly?: boolean;
   customLabelStyle?: CustomLabelStyle;
   sensoryMetadata?: SensoryMoodboardTag;
+  macerationFirstSprayDate?: string;
+  macerationRichness?: number;
 }
 
 export interface LayeringGuideRule {

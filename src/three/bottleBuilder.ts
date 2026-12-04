@@ -5,6 +5,7 @@ import {
   createBottleLabelTexture,
   createLeatherBumpTexture,
   createStripedTorsoTexture,
+  createWalnutGrainTexture,
 } from './proceduralTextures';
 import { applyVintageCustomLabelTexture } from './customLabelTextures';
 
@@ -141,20 +142,27 @@ export function buildPerfumeBottleGroup(
       })
     );
 
-  const createLiquidMaterial = (colorHex: string) =>
-    track(
+  const macerationRichness = Math.max(0, Math.min(1, bottle.macerationRichness ?? 0));
+
+  const createLiquidMaterial = (colorHex: string) => {
+    const baseColor = new THREE.Color(colorHex);
+    if (macerationRichness > 0) {
+      baseColor.offsetHSL(-macerationRichness * 0.015, macerationRichness * 0.14, -macerationRichness * 0.12);
+    }
+    return track(
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(colorHex),
+        color: baseColor,
         metalness: 0.02,
-        roughness: 0.08,
-        ior: 1.36,
+        roughness: 0.08 - macerationRichness * 0.02,
+        ior: 1.36 + macerationRichness * 0.04,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.88 + macerationRichness * 0.06,
         clearcoat: 0.6,
-        attenuationColor: new THREE.Color(colorHex),
-        attenuationDistance: 0.9,
+        attenuationColor: baseColor.clone(),
+        attenuationDistance: 0.9 - macerationRichness * 0.35,
       })
     );
+  };
 
   const labelMat = track(
     new THREE.MeshStandardMaterial({
@@ -1063,40 +1071,48 @@ export function buildPerfumeBottleGroup(
     }
 
     case 'lattafa_khamrah': {
-      // Heavy diamond-cut faceted crystal rocks-glass decanter + beveled square cap
-      const baseGeo = track(new THREE.BoxGeometry(0.98, 0.18, 0.98));
-      const base = addShadowMesh(baseGeo, createGlassMaterial('#F59E0B', 0.45));
-      base.position.y = 0.09;
+      // Heavy thick-bottomed square luxury crystal tumbler with geometric prism embossing + espresso-amber liquid + smoked/gold cube cap
+      const baseGeo = track(extrudeCentered(roundedRectShape(1.06, 1.06, 0.06), 0.24, 0.03, 0.03));
+      const base = addShadowMesh(baseGeo, createGlassMaterial('#FDE68A', 0.42));
 
-      const bodyGeo = track(new THREE.CylinderGeometry(0.54, 0.5, 1.18, 12));
+      const bodyGeo = track(extrudeCentered(roundedRectShape(1.04, 1.04, 0.05), 1.12, 0.03, 0.03));
       const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
-      body.position.y = 0.76;
+      body.position.y = 0.2;
       body.renderOrder = 2;
 
-      // Vertical faceted crystal ribs
+      // Geometric crystal prism embossing on lower half (signature diamond-cut tumbler facets)
       for (let i = 0; i < 8; i++) {
         const angle = (i / 8) * Math.PI * 2;
-        const ribGeo = track(new THREE.BoxGeometry(0.08, 1.12, 0.08));
-        const rib = new THREE.Mesh(ribGeo, createGlassMaterial('#FEF3C7', 0.36));
-        rib.position.set(Math.cos(angle) * 0.49, 0.75, Math.sin(angle) * 0.49);
-        rib.rotation.y = angle + Math.PI / 4;
+        const ribGeo = track(new THREE.OctahedronGeometry(0.11, 0));
+        ribGeo.scale(1.15, 3.2, 0.48);
+        const rib = new THREE.Mesh(ribGeo, createGlassMaterial('#FEF3C7', 0.34));
+        rib.position.set(Math.cos(angle) * 0.5, 0.56, Math.sin(angle) * 0.5);
+        rib.rotation.y = -angle + Math.PI / 2;
         group.add(rib);
       }
 
-      const liqH = 0.94 * fill;
-      const liqGeo = track(new THREE.CylinderGeometry(0.42, 0.38, liqH, 16));
+      const liqH = 0.88 * fill;
+      const liqGeo = track(extrudeCentered(roundedRectShape(0.86, 0.86, 0.03), liqH, 0.02, 0.02));
       const liq = new THREE.Mesh(liqGeo, liquidMat);
-      liq.position.y = 0.2 + liqH / 2;
+      liq.position.y = 0.24;
       liq.renderOrder = 1;
       group.add(liq);
 
-      addLabelPlaque(0.56, 0.56, 0.76, 0.53);
+      // Bronze/black square frame plate + label
+      const bronzeMat = createMetalMaterial('#8C5A2B', 0.26, 0.88);
+      const plateGeo = track(new THREE.BoxGeometry(0.62, 0.62, 0.03));
+      const plate = addShadowMesh(plateGeo, bronzeMat);
+      plate.position.set(0, 0.78, 0.53);
+      addLabelPlaque(0.56, 0.56, 0.78, 0.548);
       addAtomizerNeck(1.36, 0.14, 0.2);
 
-      // Heavy beveled square cap with gold border ring
-      const capGeo = track(extrudeCentered(roundedRectShape(0.62, 0.62, 0.04), 0.48, 0.035, 0.035));
-      addShadowMesh(capGeo, capMat, capGroup);
-      const capTrimGeo = track(new THREE.BoxGeometry(0.64, 0.05, 0.64));
+      // Smoked acrylic & brushed gold cube cap
+      const capGeo = track(extrudeCentered(roundedRectShape(0.6, 0.6, 0.04), 0.46, 0.03, 0.03));
+      addShadowMesh(capGeo, createGlassMaterial('#1E1B18', 0.76), capGroup);
+      const capCoreGeo = track(new THREE.BoxGeometry(0.42, 0.42, 0.42));
+      const capCore = addShadowMesh(capCoreGeo, capMat, capGroup);
+      capCore.position.y = 0.23;
+      const capTrimGeo = track(new THREE.BoxGeometry(0.62, 0.055, 0.62));
       const capTrim = new THREE.Mesh(capTrimGeo, collarMat);
       capTrim.position.y = 0.03;
       capGroup.add(capTrim);
@@ -1106,28 +1122,44 @@ export function buildPerfumeBottleGroup(
     }
 
     case 'lattafa_asad': {
-      // Sculptural shield/fluted bottle with gold accents & domed finial cap
-      const bodyGeo = track(extrudeCentered(roundedRectShape(0.98, 0.58, 0.16), 1.36, 0.05, 0.05));
-      addShadowMesh(bodyGeo, createSolidBodyMaterial(spec.bodyColor, spec.finish));
+      // Sculpted angular matte-black and deep amber-gold armored flacon + vertical ribbed metallic accents + geometric black-and-gold cap
+      const bodyGeo = track(new THREE.CylinderGeometry(0.5, 0.45, 1.36, 8));
+      bodyGeo.scale(1.12, 1, 0.62);
+      const body = addShadowMesh(bodyGeo, createSolidBodyMaterial(spec.bodyColor, 'matte_lacquer'));
+      body.position.y = 0.68;
 
-      // Gold decorative shoulder stripes
+      // Amber-gold lower armored plinth + vertical ribbed bronze/gold armor fins
+      const baseArmorGeo = track(new THREE.CylinderGeometry(0.47, 0.44, 0.18, 8));
+      baseArmorGeo.scale(1.15, 1, 0.65);
+      const baseArmor = addShadowMesh(baseArmorGeo, collarMat);
+      baseArmor.position.y = 0.09;
+
       for (const side of [-1, 1]) {
-        const stripeGeo = track(new THREE.BoxGeometry(0.06, 0.95, 0.66));
-        const stripe = addShadowMesh(stripeGeo, collarMat);
-        stripe.position.set(side * 0.32, 0.85, 0);
+        for (let r = 0; r < 3; r++) {
+          const ribGeo = track(new THREE.BoxGeometry(0.042, 1.02 - r * 0.12, 0.12));
+          const rib = addShadowMesh(ribGeo, r % 2 === 0 ? accentMat : collarMat);
+          rib.position.set(side * (0.34 + r * 0.07), 0.72, 0.22 - r * 0.05);
+        }
       }
 
-      addLabelPlaque(0.56, 0.56, 0.76, 0.345);
-      addAtomizerNeck(1.46, 0.13, 0.2);
+      // Dark chocolate/bronze crest plate
+      const crestPlate = addShadowMesh(
+        track(new THREE.BoxGeometry(0.58, 0.62, 0.04)),
+        createMetalMaterial('#4A2C18', 0.28, 0.85)
+      );
+      crestPlate.position.set(0, 0.78, 0.315);
+      addLabelPlaque(0.52, 0.56, 0.78, 0.34);
+      addAtomizerNeck(1.38, 0.13, 0.2);
 
-      const capGeo = track(new THREE.CylinderGeometry(0.24, 0.28, 0.42, 24));
+      // Geometric black-and-gold octagonal cap
+      const capGeo = track(new THREE.CylinderGeometry(0.24, 0.29, 0.4, 8));
       const cap = addShadowMesh(capGeo, capMat, capGroup);
-      cap.position.y = 0.21;
-      const domeGeo = track(new THREE.SphereGeometry(0.24, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2));
-      const dome = addShadowMesh(domeGeo, collarMat, capGroup);
-      dome.position.y = 0.42;
+      cap.position.y = 0.2;
+      const capCrownGeo = track(new THREE.CylinderGeometry(0.2, 0.25, 0.12, 8));
+      const capCrown = addShadowMesh(capCrownGeo, accentMat, capGroup);
+      capCrown.position.y = 0.44;
 
-      capRestY = 1.46;
+      capRestY = 1.38;
       break;
     }
 
@@ -1197,35 +1229,45 @@ export function buildPerfumeBottleGroup(
     }
 
     case 'boss_bottled': {
-      // Stepped cylinder with lower glass waist + brushed aluminum cylinder cap
-      const baseRingGeo = track(new THREE.CylinderGeometry(0.47, 0.47, 0.28, 36));
-      const baseRing = addShadowMesh(baseRingGeo, createGlassMaterial(spec.glassTint, 0.44));
-      baseRing.position.y = 0.14;
+      // Brushed dark-gunmetal/silver cylindrical flask with signature recessed lower waist + cylindrical brushed cap
+      const baseRingGeo = track(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 36));
+      const baseRing = addShadowMesh(
+        baseRingGeo,
+        spec.isTranslucentBody
+          ? createGlassMaterial(spec.glassTint, 0.44)
+          : createSolidBodyMaterial(spec.bodyColor, 'metallic')
+      );
+      baseRing.position.y = 0.13;
 
-      const bodyGeo = track(new THREE.CylinderGeometry(0.49, 0.49, 1.06, 36));
-      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
-      body.position.y = 0.81;
+      const bodyGeo = track(new THREE.CylinderGeometry(0.49, 0.49, 1.08, 36));
+      const bodyMat = spec.isTranslucentBody
+        ? createGlassMaterial(spec.glassTint, spec.glassOpacity)
+        : createSolidBodyMaterial(spec.bodyColor, 'metallic');
+      const body = addShadowMesh(bodyGeo, bodyMat);
+      body.position.y = 0.8;
       body.renderOrder = 2;
 
-      const liqH = 0.95 * fill;
-      const liqGeo = track(new THREE.CylinderGeometry(0.42, 0.42, liqH, 32));
-      const liq = new THREE.Mesh(liqGeo, liquidMat);
-      liq.position.y = 0.32 + liqH / 2;
-      liq.renderOrder = 1;
-      group.add(liq);
+      if (spec.isTranslucentBody) {
+        const liqH = 0.95 * fill;
+        const liqGeo = track(new THREE.CylinderGeometry(0.42, 0.42, liqH, 32));
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.32 + liqH / 2;
+        liq.renderOrder = 1;
+        group.add(liq);
+      }
 
       addLabelPlaque(0.56, 0.56, 0.84, 0.492, 0.495);
       addAtomizerNeck(1.34, 0.15, 0.2);
 
-      const capGeo = track(new THREE.CylinderGeometry(0.34, 0.34, 0.56, 36));
+      const capGeo = track(new THREE.CylinderGeometry(0.32, 0.32, 0.54, 36));
       const cap = addShadowMesh(capGeo, capMat, capGroup);
-      cap.position.y = 0.28;
+      cap.position.y = 0.27;
       capRestY = 1.34;
       break;
     }
 
     case 'coach_pebble': {
-      // Smooth emerald oval pebble + gunmetal turn-lock nozzle
+      // Translucent forest-green rounded flacon with signature silver turnlock-style spray cap & horse-and-carriage emblem
       const pts = [
         new THREE.Vector2(0, 0),
         new THREE.Vector2(0.32, 0),
@@ -1249,12 +1291,20 @@ export function buildPerfumeBottleGroup(
       liq.renderOrder = 1;
       group.add(liq);
 
-      addLabelPlaque(0.52, 0.52, 0.74, 0.352);
+      // Embossed silver horse-and-carriage crest bezel
+      const emblemRing = addShadowMesh(track(new THREE.TorusGeometry(0.27, 0.018, 10, 32)), collarMat);
+      emblemRing.position.set(0, 0.74, 0.345);
+      addLabelPlaque(0.5, 0.5, 0.74, 0.356);
       addAtomizerNeck(1.44, 0.14, 0.22);
 
-      const capGeo = track(new THREE.CylinderGeometry(0.15, 0.16, 0.26, 24));
-      const cap = addShadowMesh(capGeo, capMat, capGroup);
-      cap.position.y = 0.13;
+      // Iconic Coach Silver Turnlock spray nozzle + oval T-bar lock lever
+      const stemGeo = track(new THREE.CylinderGeometry(0.15, 0.16, 0.24, 24));
+      const stem = addShadowMesh(stemGeo, collarMat, capGroup);
+      stem.position.y = 0.12;
+      const turnlockBarGeo = track(extrudeCentered(roundedRectShape(0.42, 0.14, 0.06), 0.14, 0.02, 0.02));
+      const turnlockBar = addShadowMesh(turnlockBarGeo, collarMat, capGroup);
+      turnlockBar.position.y = 0.2;
+
       capRestY = 1.44;
       break;
     }
@@ -1649,6 +1699,267 @@ export function buildPerfumeBottleGroup(
       const cap = addShadowMesh(capGeo, capMat, capGroup);
       cap.position.y = 0.21;
       capRestY = 1.44;
+      break;
+    }
+
+    case 'larive_extreme': {
+      // Clear rectangular glass flacon, dark smoked liquid tint, matte black cap, silver typography
+      const baseGeo = track(extrudeCentered(roundedRectShape(0.98, 0.56, 0.04), 0.16, 0.025, 0.025));
+      addShadowMesh(baseGeo, createGlassMaterial('#F8FAFC', 0.44));
+
+      const bodyGeo = track(extrudeCentered(roundedRectShape(0.96, 0.54, 0.04), 1.3, 0.03, 0.03));
+      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      body.position.y = 0.12;
+      body.renderOrder = 2;
+
+      const liqH = 0.98 * fill;
+      const liqGeo = track(new THREE.BoxGeometry(0.8, liqH, 0.38));
+      const liq = new THREE.Mesh(liqGeo, liquidMat);
+      liq.position.y = 0.18 + liqH / 2;
+      liq.renderOrder = 1;
+      group.add(liq);
+
+      addLabelPlaque(0.58, 0.58, 0.78, 0.308);
+      addAtomizerNeck(1.44, 0.13, 0.2);
+
+      const capGeo = track(extrudeCentered(roundedRectShape(0.48, 0.38, 0.04), 0.4, 0.025, 0.025));
+      addShadowMesh(capGeo, createSolidBodyMaterial(spec.capColor, 'matte_lacquer'), capGroup);
+      capRestY = 1.44;
+      break;
+    }
+
+    case 'larive_heroic': {
+      // Sculpted angular dark-navy/charcoal flacon with subtle metallic trim & dark ergonomic cap
+      const bodyGeo = track(new THREE.CylinderGeometry(0.5, 0.42, 1.38, 6));
+      bodyGeo.scale(1.12, 1, 0.62);
+      const body = addShadowMesh(bodyGeo, createSolidBodyMaterial(spec.bodyColor, 'matte_lacquer'));
+      body.position.y = 0.69;
+
+      const trimGeo = track(new THREE.CylinderGeometry(0.51, 0.49, 0.06, 6));
+      trimGeo.scale(1.12, 1, 0.62);
+      const trim = addShadowMesh(trimGeo, collarMat);
+      trim.position.y = 1.24;
+
+      addLabelPlaque(0.54, 0.54, 0.74, 0.315);
+      addAtomizerNeck(1.38, 0.13, 0.2);
+
+      const capGeo = track(new THREE.CylinderGeometry(0.24, 0.3, 0.42, 6));
+      capGeo.scale(1.06, 1, 0.78);
+      const cap = addShadowMesh(capGeo, createSolidBodyMaterial(spec.capColor, 'matte_lacquer'), capGroup);
+      cap.position.y = 0.21;
+      capRestY = 1.38;
+      break;
+    }
+
+    case 'fa_liquid_brun': {
+      // Heavy rectangular apothecary flacon, thick glass base, warm cognac-amber tinted glass, raised bronze/copper plaque, dark bronze/wood-grain cylindrical cap
+      const thickBaseGeo = track(extrudeCentered(roundedRectShape(1.06, 0.64, 0.08), 0.2, 0.035, 0.035));
+      addShadowMesh(thickBaseGeo, createGlassMaterial('#FDE68A', 0.48));
+
+      const bodyGeo = track(extrudeCentered(roundedRectShape(1.04, 0.62, 0.08), 1.32, 0.04, 0.04));
+      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      body.position.y = 0.16;
+      body.renderOrder = 2;
+
+      const liqH = 0.98 * fill;
+      const liqGeo = track(extrudeCentered(roundedRectShape(0.86, 0.46, 0.05), liqH, 0.02, 0.02));
+      const liq = new THREE.Mesh(liqGeo, liquidMat);
+      liq.position.y = 0.22;
+      liq.renderOrder = 1;
+      group.add(liq);
+
+      // Raised bronze/copper beveled front plaque
+      const copperMat = createMetalMaterial('#B87333', 0.24, 0.88);
+      const plaqueFrameGeo = track(extrudeCentered(roundedRectShape(0.66, 0.05, 0.015), 0.72, 0.015, 0.015));
+      const plaqueFrame = addShadowMesh(plaqueFrameGeo, copperMat);
+      plaqueFrame.position.set(0, 0.44, 0.34);
+
+      addLabelPlaque(0.58, 0.64, 0.8, 0.382);
+      addAtomizerNeck(1.5, 0.14, 0.2);
+
+      // Dark bronze / wood-grain cylindrical cap
+      const woodTex = track(createWalnutGrainTexture(maxAnisotropy));
+      const woodCapMat = createSolidBodyMaterial('#4E2F1A', 'matte_lacquer', woodTex, woodTex);
+      const capGeo = track(new THREE.CylinderGeometry(0.28, 0.29, 0.46, 32));
+      const cap = addShadowMesh(capGeo, woodCapMat, capGroup);
+      cap.position.y = 0.23;
+      const capRing = new THREE.Mesh(track(new THREE.CylinderGeometry(0.295, 0.295, 0.05, 32)), copperMat);
+      capRing.position.y = 0.025;
+      capGroup.add(capRing);
+
+      capRestY = 1.5;
+      break;
+    }
+
+    case 'fa_royal_blend': {
+      // Faceted crystal cognac-carafe decanter, deep ruby-mahogany liquid tint, ornate gold-foil medallion, heavy faceted crystal/gold stopper
+      const baseGeo = track(new THREE.CylinderGeometry(0.56, 0.48, 0.2, 12));
+      baseGeo.scale(1.12, 1, 0.76);
+      const base = addShadowMesh(baseGeo, createGlassMaterial('#FDE68A', 0.44));
+      base.position.y = 0.1;
+
+      // Flared cognac carafe silhouette (broad crystal shoulders tapering smoothly to bottleneck)
+      const carafePts = [
+        new THREE.Vector2(0, 0.2),
+        new THREE.Vector2(0.52, 0.2),
+        new THREE.Vector2(0.62, 0.56),
+        new THREE.Vector2(0.56, 1.02),
+        new THREE.Vector2(0.32, 1.3),
+        new THREE.Vector2(0.18, 1.44),
+        new THREE.Vector2(0, 1.44),
+      ];
+      const bodyGeo = track(new THREE.LatheGeometry(carafePts, 12));
+      bodyGeo.scale(1.12, 1, 0.76);
+      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      body.renderOrder = 2;
+
+      const liqH = 0.88 * fill;
+      const liqGeo = track(new THREE.CylinderGeometry(0.46, 0.42, liqH, 12));
+      liqGeo.scale(1.06, 1, 0.7);
+      const liq = new THREE.Mesh(liqGeo, liquidMat);
+      liq.position.y = 0.24 + liqH / 2;
+      liq.renderOrder = 1;
+      group.add(liq);
+
+      // Ornate gold-foil medallion emblem
+      const medGeo = track(new THREE.CylinderGeometry(0.33, 0.33, 0.036, 12));
+      medGeo.rotateX(Math.PI / 2);
+      const med = addShadowMesh(medGeo, collarMat);
+      med.position.set(0, 0.74, 0.45);
+      addLabelPlaque(0.54, 0.54, 0.74, 0.472);
+      addAtomizerNeck(1.44, 0.14, 0.22);
+
+      // Heavy faceted crystal & gold stopper
+      const goldStem = addShadowMesh(track(new THREE.CylinderGeometry(0.2, 0.18, 0.14, 12)), collarMat, capGroup);
+      goldStem.position.y = 0.07;
+      const crystalStopperGeo = track(new THREE.OctahedronGeometry(0.3, 0));
+      crystalStopperGeo.scale(1.1, 0.95, 0.9);
+      const crystalStopper = addShadowMesh(
+        crystalStopperGeo,
+        createGlassMaterial('#FEF3C7', 0.55),
+        capGroup
+      );
+      crystalStopper.position.y = 0.34;
+
+      capRestY = 1.44;
+      break;
+    }
+
+    case 'alhambra_azure': {
+      // Tall cylindrical apothecary translucent cobalt-blue glass bottle, clean minimalist white/silver label, black cylindrical cap
+      const baseGeo = track(new THREE.CylinderGeometry(0.39, 0.37, 0.16, 40));
+      const base = addShadowMesh(baseGeo, createGlassMaterial('#7DD3FC', 0.52));
+      base.position.y = 0.08;
+
+      const bodyGeo = track(new THREE.CylinderGeometry(0.39, 0.39, 1.56, 40));
+      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      body.position.y = 0.86;
+      body.renderOrder = 2;
+
+      const shoulderGeo = track(new THREE.SphereGeometry(0.39, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2));
+      shoulderGeo.scale(1, 0.42, 1);
+      const shoulder = addShadowMesh(shoulderGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      shoulder.position.y = 1.64;
+
+      const liqH = 1.24 * fill;
+      const liqGeo = track(new THREE.CylinderGeometry(0.34, 0.34, liqH, 32));
+      const liq = new THREE.Mesh(liqGeo, liquidMat);
+      liq.position.y = 0.18 + liqH / 2;
+      liq.renderOrder = 1;
+      group.add(liq);
+
+      addLabelPlaque(0.54, 0.58, 0.92, 0.392, 0.394);
+      addAtomizerNeck(1.76, 0.115, 0.2);
+
+      // Matte black cylindrical cap with thin silver base band
+      const capGeo = track(new THREE.CylinderGeometry(0.21, 0.21, 0.44, 32));
+      const cap = addShadowMesh(capGeo, createSolidBodyMaterial(spec.capColor, 'matte_lacquer'), capGroup);
+      cap.position.y = 0.22;
+      const silverRim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.215, 0.215, 0.03, 32)), collarMat);
+      silverRim.position.y = 0.015;
+      capGroup.add(silverRim);
+
+      capRestY = 1.76;
+      break;
+    }
+
+    case 'fa_vulcan_feu': {
+      // Sculpted dark-obsidian and fiery amber-gradient glass flacon with volcanic/reptilian metallic relief, gold-accented crest, heavy metallic cap
+      const bodyGeo = track(extrudeCentered(roundedRectShape(1.06, 0.58, 0.14), 1.38, 0.05, 0.05));
+      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      body.renderOrder = 2;
+
+      // Obsidian armored shoulder cap & lower gradient base
+      const obsidianShoulder = addShadowMesh(
+        track(extrudeCentered(roundedRectShape(1.08, 0.6, 0.14), 0.42, 0.03, 0.03)),
+        createSolidBodyMaterial('#141216', 'gloss_lacquer')
+      );
+      obsidianShoulder.position.y = 0.98;
+
+      const liqH = 0.86 * fill;
+      const liqGeo = track(new THREE.BoxGeometry(0.86, liqH, 0.4));
+      const liq = new THREE.Mesh(liqGeo, liquidMat);
+      liq.position.y = 0.14 + liqH / 2;
+      liq.renderOrder = 1;
+      group.add(liq);
+
+      // Volcanic / reptilian overlapping metallic relief scales along flanks
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 4; row++) {
+          const scaleGeo = track(new THREE.OctahedronGeometry(0.095, 0));
+          scaleGeo.scale(0.55, 1.35, 1.65);
+          const scale = addShadowMesh(scaleGeo, collarMat);
+          scale.position.set(side * 0.52, 0.28 + row * 0.23, 0.02);
+          scale.rotation.z = side * 0.25;
+        }
+      }
+
+      const goldCrest = addShadowMesh(track(new THREE.CylinderGeometry(0.29, 0.29, 0.04, 6)), collarMat);
+      goldCrest.rotation.x = Math.PI / 2;
+      goldCrest.position.set(0, 0.72, 0.33);
+
+      addLabelPlaque(0.54, 0.54, 0.72, 0.352);
+      addAtomizerNeck(1.44, 0.14, 0.2);
+
+      // Heavy sculpted volcanic metallic gold cap
+      const capGeo = track(new THREE.CylinderGeometry(0.28, 0.24, 0.46, 8));
+      const cap = addShadowMesh(capGeo, capMat, capGroup);
+      cap.position.y = 0.23;
+      capRestY = 1.44;
+      break;
+    }
+
+    case 'arabiyat_marwa': {
+      // Sleek architectural heavy-glass rectangular bottle with brushed silver/champagne-gold collar, subtle glass gradient, minimalist modernist plaque
+      const baseGeo = track(extrudeCentered(roundedRectShape(0.98, 0.56, 0.04), 0.22, 0.03, 0.03));
+      addShadowMesh(baseGeo, createGlassMaterial('#E0F2FE', 0.45));
+
+      const bodyGeo = track(extrudeCentered(roundedRectShape(0.96, 0.54, 0.04), 1.32, 0.03, 0.03));
+      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+      body.position.y = 0.16;
+      body.renderOrder = 2;
+
+      const liqH = 0.96 * fill;
+      const liqGeo = track(new THREE.BoxGeometry(0.8, liqH, 0.38));
+      const liq = new THREE.Mesh(liqGeo, liquidMat);
+      liq.position.y = 0.22 + liqH / 2;
+      liq.renderOrder = 1;
+      group.add(liq);
+
+      // Brushed champagne-gold / silver architectural collar band
+      const collarBand = addShadowMesh(
+        track(extrudeCentered(roundedRectShape(0.98, 0.56, 0.04), 0.09, 0.015, 0.015)),
+        collarMat
+      );
+      collarBand.position.y = 1.42;
+
+      addLabelPlaque(0.56, 0.62, 0.82, 0.305);
+      addAtomizerNeck(1.52, 0.13, 0.2);
+
+      // Sleek architectural rectangular metallic cap
+      const capGeo = track(extrudeCentered(roundedRectShape(0.46, 0.38, 0.03), 0.4, 0.025, 0.025));
+      addShadowMesh(capGeo, capMat, capGroup);
+      capRestY = 1.52;
       break;
     }
 

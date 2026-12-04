@@ -27,6 +27,7 @@ function classifyMotif(noteLower: string): BotanicalMotif {
     noteLower.includes('citroen') ||
     noteLower.includes('citrus') ||
     noteLower.includes('grapefruit') ||
+    noteLower.includes('mandarijn') ||
     noteLower.includes('ananas')
   ) {
     return 'citrus';
@@ -42,6 +43,7 @@ function classifyMotif(noteLower: string): BotanicalMotif {
   if (
     noteLower.includes('appel') ||
     noteLower.includes('peer') ||
+    noteLower.includes('mango') ||
     noteLower.includes('kiwi')
   ) {
     return 'apple';
@@ -79,7 +81,8 @@ function classifyMotif(noteLower: string): BotanicalMotif {
     noteLower.includes('tijm') ||
     noteLower.includes('hennep') ||
     noteLower.includes('viooltjesblad') ||
-    noteLower.includes('eikenmos')
+    noteLower.includes('eikenmos') ||
+    noteLower.includes('thee')
   ) {
     return 'herb';
   }
@@ -99,7 +102,9 @@ function classifyMotif(noteLower: string): BotanicalMotif {
     noteLower.includes('wierook') ||
     noteLower.includes('tabak') ||
     noteLower.includes('leer') ||
-    noteLower.includes('hars')
+    noteLower.includes('cognac') ||
+    noteLower.includes('hars') ||
+    noteLower.includes('benzo')
   ) {
     return 'oud';
   }

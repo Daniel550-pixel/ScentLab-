@@ -40,6 +40,13 @@ export type BottleArchetypeId =
   | 'rasasi_hawas'
   | 'rasasi_yuqawam'
   | 'larive_flacon'
+  | 'larive_extreme'
+  | 'larive_heroic'
+  | 'fa_liquid_brun'
+  | 'fa_royal_blend'
+  | 'alhambra_azure'
+  | 'fa_vulcan_feu'
+  | 'arabiyat_marwa'
   | 'theom_cherry'
   | 'versace_eros'
   | 'mfk_br540'
@@ -92,22 +99,22 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
   if (house.includes('la rive') || id.includes('larive') || name.includes('heroic') || name.includes('extreme story')) {
     const isHeroic = name.includes('heroic');
     return {
-      archetype: 'larive_flacon',
+      archetype: isHeroic ? 'larive_heroic' : 'larive_extreme',
       modelLabel: isHeroic
-        ? 'La Rive Heroic Man · Geribbelde Brons-Flacon'
-        : 'La Rive Extreme Story · Rookglas Wig',
-      bodyColor: isHeroic ? '#2B1E18' : '#1E293B',
-      glassTint: isHeroic ? '#9A3412' : '#475569',
-      liquidColor: isHeroic ? '#C2410C' : '#38BDF8',
-      capColor: isHeroic ? '#181310' : '#0F172A',
-      collarColor: isHeroic ? '#D4AF37' : '#CBD5E1',
-      accentColor: isHeroic ? '#B45309' : '#38BDF8',
-      finish: 'smoked_glass',
-      glassOpacity: 0.62,
-      capRoughness: 0.32,
-      capMetalness: 0.65,
-      labelTheme: isHeroic ? 'gold_dark' : 'silver_dark',
-      isTranslucentBody: true,
+        ? 'La Rive Heroic Man · Sculpted Navy-Charcoal Flacon'
+        : 'La Rive Extreme Story · Clear Glass & Smoked Liquid',
+      bodyColor: isHeroic ? '#121B2D' : '#E2E8F0',
+      glassTint: isHeroic ? '#1E293B' : '#CBD5E1',
+      liquidColor: isHeroic ? '#334155' : '#1E293B',
+      capColor: isHeroic ? '#111520' : '#0B0D12',
+      collarColor: '#CBD5E1',
+      accentColor: isHeroic ? '#94A3B8' : '#E2E8F0',
+      finish: isHeroic ? 'matte_lacquer' : 'clear_glass',
+      glassOpacity: isHeroic ? 0.88 : 0.36,
+      capRoughness: 0.42,
+      capMetalness: isHeroic ? 0.35 : 0.18,
+      labelTheme: 'silver_dark',
+      isTranslucentBody: !isHeroic,
     };
   }
 
@@ -396,19 +403,21 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
     const isLimited = name.includes('limited');
     return {
       archetype: 'boss_bottled',
-      modelLabel: isLimited ? 'Boss Bottled Limited · Antraciet Kristal' : 'Boss Bottled · Klassiek Kristal',
-      bodyColor: isLimited ? '#181C24' : '#2A2218',
+      modelLabel: isLimited
+        ? 'Boss Bottled Limited · Brushed Gunmetal-Silver Flask'
+        : 'Boss Bottled · Klassiek Kristal',
+      bodyColor: isLimited ? '#334155' : '#2A2218',
       glassTint: isLimited ? '#475569' : '#E2E8F0',
-      liquidColor: '#F59E0B',
-      capColor: isLimited ? '#334155' : '#94A3B8',
-      collarColor: '#CBD5E1',
-      accentColor: '#F59E0B',
-      finish: isLimited ? 'smoked_glass' : 'clear_glass',
-      glassOpacity: isLimited ? 0.55 : 0.36,
-      capRoughness: 0.2,
-      capMetalness: 0.92,
-      labelTheme: 'minimal_obsidian',
-      isTranslucentBody: true,
+      liquidColor: isLimited ? '#94A3B8' : '#F59E0B',
+      capColor: isLimited ? '#64748B' : '#94A3B8',
+      collarColor: '#E2E8F0',
+      accentColor: isLimited ? '#CBD5E1' : '#F59E0B',
+      finish: isLimited ? 'metallic' : 'clear_glass',
+      glassOpacity: isLimited ? 0.94 : 0.36,
+      capRoughness: 0.24,
+      capMetalness: 0.9,
+      labelTheme: 'silver_dark',
+      isTranslucentBody: !isLimited,
     };
   }
 
@@ -987,8 +996,123 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
     };
   }
 
-  // 37. House of Thêom Midnight Cherry / Arabiyat / Al Jawhara
-  if (house.includes('thêom') || house.includes('theom') || name.includes('midnight cherry') || house.includes('arabiyat') || name.includes('jawhara')) {
+  // 37. Middle Eastern Base-Heavy & Top-Lift Editions (French Avenue, Maison Alhambra, Arabiyat, Lattafa Bourbon)
+  if (name.includes('liquid brun')) {
+    return {
+      archetype: 'fa_liquid_brun',
+      modelLabel: 'French Avenue Liquid Brun · Cognac-Amber Apothecary',
+      bodyColor: '#5C2B12',
+      glassTint: '#B45309',
+      liquidColor: '#92400E',
+      capColor: '#5C3A21',
+      collarColor: '#B87333',
+      accentColor: '#CD7F32',
+      finish: 'smoked_glass',
+      glassOpacity: 0.58,
+      capRoughness: 0.42,
+      capMetalness: 0.48,
+      labelTheme: 'gold_dark',
+      isTranslucentBody: true,
+    };
+  }
+
+  if (name.includes('royal blend') || name.includes('séquoia') || name.includes('sequoia')) {
+    return {
+      archetype: 'fa_royal_blend',
+      modelLabel: 'French Avenue Royal Blend Séquoia · Faceted Cognac Carafe',
+      bodyColor: '#5B1112',
+      glassTint: '#881337',
+      liquidColor: '#7F1D1D',
+      capColor: '#D4AF37',
+      collarColor: '#D4AF37',
+      accentColor: '#F59E0B',
+      finish: 'clear_glass',
+      glassOpacity: 0.44,
+      capRoughness: 0.14,
+      capMetalness: 0.85,
+      labelTheme: 'crimson_gold',
+      isTranslucentBody: true,
+    };
+  }
+
+  if (name.includes('asad bourbon')) {
+    return {
+      archetype: 'lattafa_asad',
+      modelLabel: 'Lattafa Asad Bourbon · Matte-Black & Amber Armor',
+      bodyColor: '#141112',
+      glassTint: '#7C2D12',
+      liquidColor: '#B45309',
+      capColor: '#111014',
+      collarColor: '#CD7F32',
+      accentColor: '#D4AF37',
+      finish: 'matte_lacquer',
+      glassOpacity: 0.94,
+      capRoughness: 0.24,
+      capMetalness: 0.86,
+      labelTheme: 'gold_dark',
+      isTranslucentBody: false,
+    };
+  }
+
+  if (name.includes('jean lowe') || name.includes('azure')) {
+    return {
+      archetype: 'alhambra_azure',
+      modelLabel: 'Maison Alhambra Jean Lowe Azure · Cobalt-Blue Apothecary',
+      bodyColor: '#0369A1',
+      glassTint: '#0284C7',
+      liquidColor: '#0EA5E9',
+      capColor: '#0A0D12',
+      collarColor: '#CBD5E1',
+      accentColor: '#E2E8F0',
+      finish: 'clear_glass',
+      glassOpacity: 0.52,
+      capRoughness: 0.32,
+      capMetalness: 0.3,
+      labelTheme: 'minimal_white',
+      isTranslucentBody: true,
+    };
+  }
+
+  if (name.includes('vulcan feu')) {
+    return {
+      archetype: 'fa_vulcan_feu',
+      modelLabel: 'French Avenue Vulcan Feu · Volcanic Obsidian & Amber Relief',
+      bodyColor: '#181418',
+      glassTint: '#D97706',
+      liquidColor: '#EA580C',
+      capColor: '#B4882A',
+      collarColor: '#D4AF37',
+      accentColor: '#F59E0B',
+      finish: 'smoked_glass',
+      glassOpacity: 0.62,
+      capRoughness: 0.18,
+      capMetalness: 0.94,
+      labelTheme: 'gold_dark',
+      isTranslucentBody: true,
+    };
+  }
+
+  if (name.includes('marwa') || house.includes('arabiyat')) {
+    return {
+      archetype: 'arabiyat_marwa',
+      modelLabel: 'Arabiyat Prestige Marwa · Architectural Glass & Champagne Collar',
+      bodyColor: '#0E243D',
+      glassTint: '#38BDF8',
+      liquidColor: '#7DD3FC',
+      capColor: '#CBD5E1',
+      collarColor: '#E6CFA0',
+      accentColor: '#E2E8F0',
+      finish: 'clear_glass',
+      glassOpacity: 0.42,
+      capRoughness: 0.2,
+      capMetalness: 0.9,
+      labelTheme: 'minimal_white',
+      isTranslucentBody: true,
+    };
+  }
+
+  // 38. House of Thêom Midnight Cherry / Al Jawhara
+  if (house.includes('thêom') || house.includes('theom') || name.includes('midnight cherry') || name.includes('jawhara')) {
     return {
       archetype: 'theom_cherry',
       modelLabel: 'House of Thêom · Robijn Facet Karaf',
