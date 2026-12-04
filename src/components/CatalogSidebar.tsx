@@ -1,6 +1,7 @@
-import React from 'react';
-import { Download, RotateCcw, Search, Star } from 'lucide-react';
+import React, { useState } from 'react';
+import { Download, LayoutGrid, RotateCcw, Search, Sparkles, Star } from 'lucide-react';
 import { Fragrance } from '../types/fragrance';
+import { CollectionShowcaseSection } from './CollectionShowcaseSection';
 
 interface CatalogSidebarProps {
   bottles: Fragrance[];
@@ -50,6 +51,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
   onExportCSV,
   onResetCustom,
 }) => {
+  const [vitrineView, setVitrineView] = useState<'grid' | 'collection'>('grid');
   const catalogBottles = bottles.filter((b) => !b.isPartnerOnly);
 
   const filtered = catalogBottles.filter((f) => {
@@ -127,6 +129,33 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex items-center p-1 rounded-full bg-[#0C0C0C] border border-[#D7E2EA]/20">
+            <button
+              type="button"
+              onClick={() => setVitrineView('grid')}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                vitrineView === 'grid'
+                  ? 'bg-[#D7E2EA] text-[#0C0C0C] font-semibold'
+                  : 'text-[#D7E2EA]/70 hover:text-[#D7E2EA]'
+              }`}
+            >
+              <LayoutGrid className="w-3 h-3" />
+              <span>Vitrine</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setVitrineView('collection')}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                vitrineView === 'collection'
+                  ? 'bg-[#D7E2EA] text-[#0C0C0C] font-semibold'
+                  : 'text-[#D7E2EA]/70 hover:text-[#D7E2EA]'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Collectie</span>
+            </button>
+          </div>
+
           <div className="flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#0C0C0C] border border-[#D7E2EA]/15">
             {SEGMENT_OPTIONS.map((seg) => {
               const active = segmentFilter === seg.key;
@@ -210,96 +239,109 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
         </div>
       </div>
 
-      {/* Glazen Vitrine met Miniatuur-Flessen */}
-      <div className="relative z-10 vitrine-glass rounded-2xl p-3 overflow-hidden">
-        <div className="led-strip-warm h-[2px] w-full rounded-full mb-3 opacity-85" />
-        {filtered.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[#BBCCD7]/65">
-            Geen flessen gevonden voor deze selectie.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-[268px] overflow-y-auto pr-1">
-            {filtered.map((f) => {
-              const selected = f.id === selectedId;
-              const fillPct = Math.round(
-                Math.min(90, Math.max(40, (f.liquidFill || 0.72) * 100))
-              );
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => onSelectBottle(f.id)}
-                  className={`group text-left rounded-2xl p-2.5 border transition flex flex-col justify-between gap-2 cursor-pointer ${
-                    selected
-                      ? 'bg-white text-[#0C0C0C] border-white shadow-[0_12px_28px_rgba(0,0,0,0.65)]'
-                      : 'bg-[#0C0C0C]/90 hover:bg-[#191919] border-[#D7E2EA]/16 text-[#D7E2EA]'
-                  }`}
-                >
-                  {/* Miniatuur flacon */}
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div
-                      className={`w-6 h-8 rounded-md border relative overflow-hidden flex items-end justify-center shrink-0 ${
-                        selected ? 'border-[#0C0C0C]/30 bg-black/5' : 'border-[#D7E2EA]/30 bg-white/5'
-                      }`}
-                    >
+      {/* Glazen Vitrine met Miniatuur-Flessen OF Collectie Showcase */}
+      {vitrineView === 'collection' ? (
+        <div className="relative z-10">
+          <CollectionShowcaseSection
+            bottles={filtered.length > 0 ? filtered : catalogBottles}
+            selectedId={selectedId}
+            onSelectBottle={onSelectBottle}
+            compact
+            title="Explore The Collection"
+            subtitle="Gelaagde flaconselectie met geurnoot-ingrediënten achter de fles"
+          />
+        </div>
+      ) : (
+        <div className="relative z-10 vitrine-glass rounded-2xl p-3 overflow-hidden">
+          <div className="led-strip-warm h-[2px] w-full rounded-full mb-3 opacity-85" />
+          {filtered.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#BBCCD7]/65">
+              Geen flessen gevonden voor deze selectie.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 max-h-[268px] overflow-y-auto pr-1">
+              {filtered.map((f) => {
+                const selected = f.id === selectedId;
+                const fillPct = Math.round(
+                  Math.min(90, Math.max(40, (f.liquidFill || 0.72) * 100))
+                );
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => onSelectBottle(f.id)}
+                    className={`group text-left rounded-2xl p-2.5 border transition flex flex-col justify-between gap-2 cursor-pointer ${
+                      selected
+                        ? 'bg-white text-[#0C0C0C] border-white shadow-[0_12px_28px_rgba(0,0,0,0.65)]'
+                        : 'bg-[#0C0C0C]/90 hover:bg-[#191919] border-[#D7E2EA]/16 text-[#D7E2EA]'
+                    }`}
+                  >
+                    {/* Miniatuur flacon */}
+                    <div className="flex items-center justify-between gap-1.5">
                       <div
-                        className="w-full transition-all"
-                        style={{
-                          height: `${fillPct}%`,
-                          background: f.tint,
-                          opacity: 0.88,
-                        }}
-                      />
-                      <span
-                        className={`absolute -top-0.5 w-2.5 h-1.5 rounded-t-sm ${
-                          selected ? 'bg-[#0C0C0C]/80' : 'bg-[#D7E2EA]/80'
-                        }`}
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-1 min-w-0">
-                      {f.owned && (
-                        <Star
-                          className={`w-3 h-3 shrink-0 ${
-                            selected ? 'fill-[#0C0C0C] text-[#0C0C0C]' : 'fill-[#BBCCD7] text-[#BBCCD7]'
-                          }`}
-                        />
-                      )}
-                      <span
-                        className={`text-[10px] font-mono truncate ${
-                          selected ? 'text-[#0C0C0C]/80 font-semibold' : 'text-[#BBCCD7]/85'
+                        className={`w-6 h-8 rounded-md border relative overflow-hidden flex items-end justify-center shrink-0 ${
+                          selected ? 'border-[#0C0C0C]/30 bg-black/5' : 'border-[#D7E2EA]/30 bg-white/5'
                         }`}
                       >
-                        {f.concentration}
-                      </span>
-                    </div>
-                  </div>
+                        <div
+                          className="w-full transition-all"
+                          style={{
+                            height: `${fillPct}%`,
+                            background: f.tint,
+                            opacity: 0.88,
+                          }}
+                        />
+                        <span
+                          className={`absolute -top-0.5 w-2.5 h-1.5 rounded-t-sm ${
+                            selected ? 'bg-[#0C0C0C]/80' : 'bg-[#D7E2EA]/80'
+                          }`}
+                        />
+                      </div>
 
-                  <div className="min-w-0">
-                    <div
-                      className={`text-[10px] font-mono uppercase tracking-wider truncate ${
-                        selected ? 'text-[#0C0C0C]/65' : 'text-[#BBCCD7]/65'
-                      }`}
-                    >
-                      {f.house}
+                      <div className="flex items-center gap-1 min-w-0">
+                        {f.owned && (
+                          <Star
+                            className={`w-3 h-3 shrink-0 ${
+                              selected ? 'fill-[#0C0C0C] text-[#0C0C0C]' : 'fill-[#BBCCD7] text-[#BBCCD7]'
+                            }`}
+                          />
+                        )}
+                        <span
+                          className={`text-[10px] font-mono truncate ${
+                            selected ? 'text-[#0C0C0C]/80 font-semibold' : 'text-[#BBCCD7]/85'
+                          }`}
+                        >
+                          {f.concentration}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-xs font-semibold truncate">{f.name}</div>
-                    <div
-                      className={`text-[10px] font-mono mt-0.5 truncate tabular-nums ${
-                        selected ? 'text-[#0C0C0C]/65' : 'text-[#D7E2EA]/55'
-                      }`}
-                    >
-                      {provenanceLabel(f.provenance)} ·{' '}
-                      {f.heaviness !== null ? `${f.heaviness}/10` : 'Onbekend'}
+
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[10px] font-mono uppercase tracking-wider truncate ${
+                          selected ? 'text-[#0C0C0C]/65' : 'text-[#BBCCD7]/65'
+                        }`}
+                      >
+                        {f.house}
+                      </div>
+                      <div className="text-xs font-semibold truncate">{f.name}</div>
+                      <div
+                        className={`text-[10px] font-mono mt-0.5 truncate tabular-nums ${
+                          selected ? 'text-[#0C0C0C]/65' : 'text-[#D7E2EA]/55'
+                        }`}
+                      >
+                        {provenanceLabel(f.provenance)} ·{' '}
+                        {f.heaviness !== null ? `${f.heaviness}/10` : 'Onbekend'}
+                      </div>
                     </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <div className="walnut-shelf h-2 rounded-b-xl mt-3" />
-      </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="walnut-shelf h-2 rounded-b-xl mt-3" />
+        </div>
+      )}
     </section>
   );
 };

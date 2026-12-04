@@ -10,6 +10,7 @@ import {
   LiveProjectButton,
   Magnet,
 } from './showcase/MotionPrimitives';
+import { CollectionShowcaseSection } from './CollectionShowcaseSection';
 
 import heroFlaconImg from '../assets/images/hero_scentlab_flacon_1796399225097.jpg';
 import moodFreshImg from '../assets/images/mood_fresh_citrus_1795964453235.jpg';
@@ -634,6 +635,16 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
               </button>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* 2B. EXPLORE THE COLLECTION — 4-COLUMN LAYERED FRAGRANCE SHOWCASE */}
+      <section className="px-4 sm:px-8 pt-10 pb-6 bg-[#0C0C0C]">
+        <div className="max-w-[1380px] mx-auto">
+          <CollectionShowcaseSection
+            bottles={bottles}
+            onSelectBottle={onOpenBottleInLab}
+          />
         </div>
       </section>
 
