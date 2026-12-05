@@ -4,10 +4,12 @@ import { buildUnifiedDatabase } from './data/scentlabCatalog';
 import {
   CustomLabelStyle,
   Fragrance,
+  FragranceStatus,
   LayeringTierResult,
   MoodboardBackdropKey,
   SensoryMoodboardTag,
   SkinChemistryProfile,
+  SprayZoneAllocation,
 } from './types/fragrance';
 import { BottleStage3D } from './components/BottleStage3D';
 import { MoodboardPanel } from './components/MoodboardPanel';
@@ -24,10 +26,13 @@ import { ScentLabPrimaryButton } from './components/showcase/MotionPrimitives';
 import { MiddleEastLayeringStudio } from './components/MiddleEastLayeringStudio';
 import { HouseHeritageArchive } from './components/HouseHeritageArchive';
 import { StyleTargetsView } from './components/StyleTargetsView';
+import { SchemaBlueprintView } from './components/SchemaBlueprintView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { LayeringRole } from './data/middleEastLayeringSystem';
 import {
   DEFAULT_SKIN_CHEMISTRY_PROFILE,
+  DEFAULT_SPRAY_ZONE_ALLOCATION,
+  SPRAY_ZONES_META,
   evaluateMacerationMaturity,
 } from './data/olfactoryEngineering';
 
@@ -35,8 +40,9 @@ type AppTab =
   | 'layering4d'
   | 'targets'
   | 'heritage'
-  | 'showcase'
   | 'lab'
+  | 'schema'
+  | 'showcase'
   | 'quiz'
   | 'matrix'
   | 'tester'
@@ -44,10 +50,13 @@ type AppTab =
 
 const CUSTOM_BOTTLES_KEY = 'scentlab_custom_bottles_v2';
 const OWNED_MAP_KEY = 'scentlab_owned_map_v2';
+const STATUS_MAP_KEY = 'scentlab_status_map_v1';
 const SENSORY_TAGS_KEY = 'scentlab_sensory_tags_v1';
 const MACERATION_DATES_KEY = 'scentlab_maceration_dates_v1';
+const MACERATION_DAYS_KEY = 'scentlab_maceration_days_v1';
 const PURCHASE_DATES_KEY = 'scentlab_purchase_dates_v1';
 const SKIN_CHEMISTRY_KEY = 'scentlab_skin_chemistry_v1';
+const SPRAY_ZONES_KEY = 'scentlab_spray_zones_v1';
 
 export default function App() {
   const baseDb = useMemo(() => buildUnifiedDatabase(), []);
@@ -134,19 +143,100 @@ export default function App() {
     return DEFAULT_SKIN_CHEMISTRY_PROFILE;
   });
 
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, FragranceStatus>>(() => {
+    try {
+      const raw = localStorage.getItem(STATUS_MAP_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // Negeer leesfouten
+    }
+    return {};
+  });
+
+  const [macerationDaysOverrides, setMacerationDaysOverrides] = useState<Record<string, number>>(
+    () => {
+      try {
+        const raw = localStorage.getItem(MACERATION_DAYS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      } catch {
+        // Negeer leesfouten
+      }
+      return {};
+    }
+  );
+
+  const [zoneAllocation, setZoneAllocation] = useState<SprayZoneAllocation>(() => {
+    try {
+      const raw = localStorage.getItem(SPRAY_ZONES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && 'collarbone_l' in parsed) {
+          const merged = { ...DEFAULT_SPRAY_ZONE_ALLOCATION };
+          for (const z of SPRAY_ZONES_META) {
+            const item = parsed[z.id];
+            if (
+              item &&
+              typeof item.baseSprays === 'number' &&
+              typeof item.topSprays === 'number'
+            ) {
+              merged[z.id] = {
+                baseSprays: Math.max(0, Math.min(4, item.baseSprays)),
+                topSprays: Math.max(0, Math.min(4, item.topSprays)),
+              };
+            }
+          }
+          return merged;
+        }
+      }
+    } catch {
+      // Negeer leesfouten
+    }
+    return DEFAULT_SPRAY_ZONE_ALLOCATION;
+  });
+
+  const [activeLayerPair, setActiveLayerPair] = useState<{ baseId: string; topId: string }>({
+    baseId: 'afnan-rare-carbon',
+    topId: 'jpg-paradise-garden',
+  });
+
   const allBottles = useMemo(() => {
     const combined = [...customBottles, ...baseDb.catalog];
     return combined.map((b) => {
-      const owned = b.id in ownedOverrides ? ownedOverrides[b.id] : b.owned;
+      const overriddenStatus = statusOverrides[b.id];
+      const owned =
+        overriddenStatus !== undefined
+          ? overriddenStatus === 'OWNED' || overriddenStatus === 'TESTED_WIN'
+          : b.id in ownedOverrides
+          ? ownedOverrides[b.id]
+          : b.owned;
+      const status: FragranceStatus =
+        overriddenStatus ?? b.status ?? (owned ? 'OWNED' : 'CATALOG');
       const sensoryMetadata = b.sensoryMetadata ?? sensoryTagOverrides[b.id];
       const loggedSprayDate = macerationDates[b.id];
       const loggedPurchaseDate = purchaseDates[b.id] || b.purchaseDate;
-      const maturity = loggedSprayDate
-        ? evaluateMacerationMaturity(b, loggedSprayDate, null, loggedPurchaseDate || null)
-        : null;
+      const overrideDays = macerationDaysOverrides[b.id];
+      const maturity =
+        loggedSprayDate || typeof overrideDays === 'number'
+          ? evaluateMacerationMaturity(
+              b,
+              loggedSprayDate,
+              typeof overrideDays === 'number' && !loggedSprayDate ? overrideDays / 7 : null,
+              loggedPurchaseDate || null
+            )
+          : null;
+      const macerationDays =
+        overrideDays ?? maturity?.daysElapsed ?? b.macerationDays ?? 0;
       return {
         ...b,
         owned,
+        status,
+        macerationDays,
         ...(sensoryMetadata ? { sensoryMetadata } : {}),
         ...(loggedPurchaseDate ? { purchaseDate: loggedPurchaseDate } : {}),
         ...(loggedSprayDate ? { macerationFirstSprayDate: loggedSprayDate } : {}),
@@ -157,8 +247,10 @@ export default function App() {
     customBottles,
     baseDb.catalog,
     ownedOverrides,
+    statusOverrides,
     sensoryTagOverrides,
     macerationDates,
+    macerationDaysOverrides,
     purchaseDates,
   ]);
 
@@ -238,6 +330,30 @@ export default function App() {
       // Negeer opslagfouten
     }
   }, [skinChemistryProfile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STATUS_MAP_KEY, JSON.stringify(statusOverrides));
+    } catch {
+      // Negeer opslagfouten
+    }
+  }, [statusOverrides]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MACERATION_DAYS_KEY, JSON.stringify(macerationDaysOverrides));
+    } catch {
+      // Negeer opslagfouten
+    }
+  }, [macerationDaysOverrides]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SPRAY_ZONES_KEY, JSON.stringify(zoneAllocation));
+    } catch {
+      // Negeer opslagfouten
+    }
+  }, [zoneAllocation]);
 
   useEffect(() => {
     if (baseDb.validationIssues.length > 0) {
@@ -364,16 +480,43 @@ export default function App() {
     }
   };
 
+  const handleCycleBottleStatus = (id: string) => {
+    const target = allBottles.find((b) => b.id === id);
+    if (!target) return;
+    const order: FragranceStatus[] = ['OWNED', 'TESTED_WIN', 'WISHLIST', 'CATALOG'];
+    const current: FragranceStatus = target.status || (target.owned ? 'OWNED' : 'CATALOG');
+    const nextStatus = order[(order.indexOf(current) + 1) % order.length];
+    setStatusOverrides((prev) => ({ ...prev, [id]: nextStatus }));
+    setOwnedOverrides((prev) => ({
+      ...prev,
+      [id]: nextStatus === 'OWNED' || nextStatus === 'TESTED_WIN',
+    }));
+    showToast(`${target.name}: status gewijzigd naar ${nextStatus.replace('_', ' ')}.`);
+  };
+
+  const handleIncrementMacerationDays = (id: string, deltaDays: number) => {
+    const target = allBottles.find((b) => b.id === id);
+    const current = macerationDaysOverrides[id] ?? target?.macerationDays ?? 0;
+    const nextDays = Math.max(0, current + deltaDays);
+    setMacerationDaysOverrides((prev) => ({ ...prev, [id]: nextDays }));
+    if (target) {
+      showToast(`${target.name}: maceratie op ${nextDays} dagen gezet.`);
+    }
+  };
+
   const handleResetCustom = () => {
     setCustomBottles([]);
     setOwnedOverrides({});
+    setStatusOverrides({});
     setSensoryTagOverrides({});
     setMacerationDates({});
+    setMacerationDaysOverrides({});
     setPurchaseDates({});
     setSkinChemistryProfile(DEFAULT_SKIN_CHEMISTRY_PROFILE);
+    setZoneAllocation(DEFAULT_SPRAY_ZONE_ALLOCATION);
     setSelectedId(baseDb.catalog[0]?.id || '');
     setActivePairing(null);
-    showToast('Standaardcollectie en profielen hersteld.');
+    showToast('Standaardcollectie, statussen en profielen hersteld.');
   };
 
   const handleExportCSV = () => {
@@ -429,13 +572,14 @@ export default function App() {
     { key: 'targets', label: 'Style Targets' },
     { key: 'heritage', label: 'House Archive' },
     { key: 'lab', label: 'Bottle Studio' },
-    { key: 'tester', label: 'Combi Tester' },
+    { key: 'schema', label: 'Schema & JSON' },
   ];
 
   const isMidnightNavyTab =
     activeTab === 'layering4d' ||
     activeTab === 'targets' ||
-    activeTab === 'heritage';
+    activeTab === 'heritage' ||
+    activeTab === 'schema';
 
   return (
     <div
@@ -514,16 +658,30 @@ export default function App() {
             externalPairRequest={layerPairRequest}
             firstSprayDates={macerationDates}
             purchaseDates={purchaseDates}
+            macerationDaysOverrides={macerationDaysOverrides}
             skinProfile={skinChemistryProfile}
+            zoneAllocation={zoneAllocation}
+            onChangeZoneAllocation={setZoneAllocation}
             onSetFirstSprayDate={handleSetFirstSprayDate}
             onSetPurchaseDate={handleSetPurchaseDate}
+            onIncrementMacerationDays={handleIncrementMacerationDays}
+            onCycleBottleStatus={handleCycleBottleStatus}
             onUpdateSkinProfile={setSkinChemistryProfile}
+            onActivePairChange={(baseId, topId) =>
+              setActiveLayerPair((prev) =>
+                prev.baseId === baseId && prev.topId === topId ? prev : { baseId, topId }
+              )
+            }
             onOpenTargets={() => {
               setActiveTab('targets');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onOpenHeritage={() => {
               setActiveTab('heritage');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenSchemaView={() => {
+              setActiveTab('schema');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onOpenBottleInLab={(bottleId) => {
@@ -563,6 +721,7 @@ export default function App() {
         {activeTab === 'heritage' && (
           <HouseHeritageArchive
             bottles={allBottles}
+            onCycleBottleStatus={handleCycleBottleStatus}
             onOpenBottleInLab={(bottleId) => {
               handleSelectBottle(bottleId);
               setActiveTab('lab');
@@ -581,6 +740,18 @@ export default function App() {
                 showToast(`${target.house} ${target.name} geladen in Layering Studio.`);
               }
             }}
+          />
+        )}
+
+        {activeTab === 'schema' && (
+          <SchemaBlueprintView
+            bottles={allBottles}
+            activeBaseId={activeLayerPair.baseId}
+            activeTopId={activeLayerPair.topId}
+            zoneAllocation={zoneAllocation}
+            macerationDaysOverrides={macerationDaysOverrides}
+            onResetDatabase={handleResetCustom}
+            onNotify={showToast}
           />
         )}
 
@@ -650,6 +821,13 @@ export default function App() {
                   className="px-3 py-1 rounded-full border border-[#D7E2EA]/25 text-[11px] font-mono uppercase tracking-wider text-[#D7E2EA]/80 hover:bg-[#D7E2EA]/10 transition cursor-pointer"
                 >
                   Concentratie
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('tester')}
+                  className="px-3 py-1 rounded-full border border-[#D7E2EA]/25 text-[11px] font-mono uppercase tracking-wider text-[#D7E2EA]/80 hover:bg-[#D7E2EA]/10 transition cursor-pointer"
+                >
+                  Combi Tester
                 </button>
                 <div className="text-xs sm:text-sm text-[#D7E2EA]/75 flex items-center gap-2 flex-wrap ml-1">
                   <span className="font-mono text-[#BBCCD7]">{selectedBottle.house}</span>

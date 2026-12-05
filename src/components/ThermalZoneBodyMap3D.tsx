@@ -74,17 +74,20 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
       setLocalAllocation(next);
     }
     const totals = SPRAY_ZONES_META.reduce(
-      (acc, z) => ({
-        base: acc.base + next[z.id].baseSprays,
-        top: acc.top + next[z.id].topSprays,
-      }),
+      (acc, z) => {
+        const entry = next[z.id] || { baseSprays: 0, topSprays: 0 };
+        return {
+          base: acc.base + entry.baseSprays,
+          top: acc.top + entry.topSprays,
+        };
+      },
       { base: 0, top: 0 }
     );
     onApplyRecommendedSprays(Math.max(1, totals.base), Math.max(1, totals.top));
   };
 
   const adjustZoneSpray = (zoneId: SprayZoneId, kind: 'baseSprays' | 'topSprays', delta: number) => {
-    const cur = allocation[zoneId];
+    const cur = allocation[zoneId] || { baseSprays: 0, topSprays: 0 };
     const nextVal = Math.max(0, Math.min(4, cur[kind] + delta));
     const next: SprayZoneAllocation = {
       ...allocation,
@@ -92,6 +95,21 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
         ...cur,
         [kind]: nextVal,
       },
+    };
+    updateAllocation(next);
+  };
+
+  const applyThermalPresetToZones = (recBase: number, recTop: number) => {
+    const neckLSprays = Math.max(0, recTop - 2);
+    const next: SprayZoneAllocation = {
+      chest: { baseSprays: recBase, topSprays: 0 },
+      collarbone_l: { baseSprays: 0, topSprays: recTop >= 1 ? 1 : 0 },
+      collarbone_r: { baseSprays: 0, topSprays: recTop >= 2 ? 1 : 0 },
+      neck_l: { baseSprays: 0, topSprays: neckLSprays },
+      neck_r: { baseSprays: 0, topSprays: 0 },
+      nape: { baseSprays: 0, topSprays: 0 },
+      wrist_l: { baseSprays: 0, topSprays: 0 },
+      wrist_r: { baseSprays: 0, topSprays: 0 },
     };
     updateAllocation(next);
   };
@@ -108,7 +126,10 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
 
   const selectedZoneMeta =
     SPRAY_ZONES_META.find((z) => z.id === selectedZoneId) || SPRAY_ZONES_META[0];
-  const selectedZoneCounts = allocation[selectedZoneMeta.id];
+  const selectedZoneCounts = allocation[selectedZoneMeta.id] || {
+    baseSprays: 0,
+    topSprays: 0,
+  };
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const focusedLayerRef = useRef(focusedLayer);
@@ -428,94 +449,135 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
         <div>
           <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#bae6fd] flex items-center gap-1.5">
             <Thermometer className="w-3.5 h-3.5" />
-            <span>Anatomical Spray-Zone Body Map &amp; Thermal Model</span>
+            <span>8-Zone Anatomical Spray-Zone Body Map &amp; Thermal Model</span>
           </span>
           <h3 className="text-lg font-medium uppercase tracking-wider text-white mt-1">
             Pulse-Point Placement vs. Luchtstroom
           </h3>
           <p className="text-xs text-[#cfd8e3]/75 mt-1">
-            Klik een zone (Borst, Sleutelbeen, Hals, Nek of Polsen) om exacte Base- &amp; Top-Lift sprays toe te wijzen.
+            Klik een van de 8 anatomische zones (Borst, L/R Sleutelbeen, L/R Hals, Nek of L/R Pols) om Base Anchor &amp; Top-Lift sprays precies toe te wijzen.
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-lg optical-well gap-1 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setViewMode('interactive_map')}
-            className={`px-2.5 py-1.5 rounded-md text-[11px] font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
-              viewMode === 'interactive_map'
-                ? 'bg-white text-[#080C16] font-semibold'
-                : 'text-[#cfd8e3]/75 hover:text-white'
-            }`}
+            onClick={() => updateAllocation(DEFAULT_SPRAY_ZONE_ALLOCATION)}
+            className="px-2.5 py-1.5 rounded-lg optical-well text-[11px] font-mono text-[#38BDF8] hover:text-white flex items-center gap-1.5 cursor-pointer transition"
           >
-            Spray Zone Map
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Sprays</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('thermal_3d')}
-            className={`px-2.5 py-1.5 rounded-md text-[11px] font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
-              viewMode === 'thermal_3d'
-                ? 'bg-white text-[#080C16] font-semibold'
-                : 'text-[#cfd8e3]/75 hover:text-white'
-            }`}
-          >
-            3D Thermal Torso
-          </button>
+
+          <div className="inline-flex items-center p-1 rounded-lg optical-well gap-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('interactive_map')}
+              className={`px-2.5 py-1.5 rounded-md text-[11px] font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'interactive_map'
+                  ? 'bg-white text-[#080C16] font-semibold'
+                  : 'text-[#cfd8e3]/75 hover:text-white'
+              }`}
+            >
+              Spray Zone Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('thermal_3d')}
+              className={`px-2.5 py-1.5 rounded-md text-[11px] font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'thermal_3d'
+                  ? 'bg-white text-[#080C16] font-semibold'
+                  : 'text-[#cfd8e3]/75 hover:text-white'
+              }`}
+            >
+              3D Thermal Torso
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Main Split: Clickable Body Map / 3D Torso + Controls */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
-        {/* Left 6 cols: Interactive Body Silhouette or 3D Viewport */}
-        <div className="md:col-span-6 optical-well rounded-2xl relative min-h-[320px] overflow-hidden flex flex-col justify-between">
+      {/* Main Split: 8-Zone Interactive Body Silhouette / 3D Torso + Controls & Distribution Matrix */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left 6 cols: Interactive 8-Zone Silhouette or 3D Viewport */}
+        <div className="lg:col-span-6 optical-well rounded-2xl relative min-h-[380px] overflow-hidden flex flex-col justify-between">
           {viewMode === 'interactive_map' ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-4 relative">
-              {/* Clickable SVG Silhouette */}
+            <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-5 relative">
+              <div className="w-full flex items-center justify-between mb-2">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9FB2C9]">
+                  Anatomical Spray-Zone Silhouette
+                </span>
+                <span className="text-[10px] font-mono text-[#9FB2C9] tabular-nums">
+                  {zoneEval.activeZonesCount}/8 zones actief
+                </span>
+              </div>
+
               <svg
-                viewBox="0 0 220 245"
-                className="w-full max-w-[240px] h-[255px]"
+                viewBox="0 0 300 310"
+                className="w-full max-w-[320px] h-auto"
                 role="img"
-                aria-label="Interactieve anatomische spray-zones"
+                aria-label="Interactieve 8-zone anatomische spray body map"
               >
                 <defs>
-                  <radialGradient id="chestHeatGrad" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.32" />
-                    <stop offset="100%" stopColor="#D4AF37" stopOpacity="0" />
+                  <linearGradient id="bodyWireGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="rgba(56, 189, 248, 0.16)" />
+                    <stop offset="100%" stopColor="rgba(15, 23, 42, 0.42)" />
+                  </linearGradient>
+                  <radialGradient id="chestThermalGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="rgba(245, 158, 11, 0.25)" />
+                    <stop offset="100%" stopColor="rgba(245, 158, 11, 0)" />
                   </radialGradient>
                 </defs>
 
-                {/* Subtle Torso & Head Silhouette */}
-                <path
-                  d="M110 18 C97 18 88 28 88 41 C88 53 95 61 101 64 L98 76 L62 88 C50 92 43 102 41 116 L33 198 L54 201 L63 132 L68 232 L152 232 L157 132 L166 201 L187 198 L179 116 C177 102 170 92 158 88 L122 76 L119 64 C125 61 132 53 132 41 C132 28 123 18 110 18 Z"
-                  fill="rgba(13, 25, 48, 0.72)"
-                  stroke="rgba(186, 230, 253, 0.25)"
-                  strokeWidth="1.35"
+                {/* Head & Upper Body Wireframe */}
+                <ellipse
+                  cx="150"
+                  cy="34"
+                  rx="22"
+                  ry="26"
+                  fill="url(#bodyWireGrad)"
+                  stroke="rgba(148,163,184,0.35)"
+                  strokeWidth="1.5"
                 />
-                {/* Collar & Sternum architectural lines */}
                 <path
-                  d="M84 82 Q110 98 136 82"
-                  fill="none"
-                  stroke="rgba(212, 175, 55, 0.3)"
-                  strokeWidth="1"
+                  d="M136,58 L134,88 L90,104 L62,155 L42,248 L64,254 L86,172 L96,285 L204,285 L214,172 L236,254 L258,248 L238,155 L210,104 L166,88 L164,58 Z"
+                  fill="url(#bodyWireGrad)"
+                  stroke="rgba(148,163,184,0.35)"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+
+                {/* Anatomical Guide Lines */}
+                <line
+                  x1="150"
+                  y1="88"
+                  x2="150"
+                  y2="270"
+                  stroke="rgba(148,163,184,0.14)"
                   strokeDasharray="3 3"
                 />
-                <circle cx="110" cy="128" r="32" fill="url(#chestHeatGrad)" />
+                <path
+                  d="M98,112 Q150,126 202,112"
+                  fill="none"
+                  stroke="rgba(148,163,184,0.2)"
+                />
+                <circle cx="150" cy="155" r="36" fill="url(#chestThermalGlow)" />
 
-                {/* Interactive Zone Pins */}
+                {/* 8 Interactive Spray Nodes */}
                 {SPRAY_ZONES_META.map((zone) => {
-                  const counts = allocation[zone.id];
-                  const sum = counts.baseSprays + counts.topSprays;
+                  const counts = allocation[zone.id] || { baseSprays: 0, topSprays: 0 };
+                  const total = counts.baseSprays + counts.topSprays;
                   const isSelected = zone.id === selectedZoneId;
-                  const color =
-                    counts.baseSprays > 0 && counts.topSprays === 0
-                      ? '#D4AF37'
-                      : counts.topSprays > 0 && counts.baseSprays === 0
-                      ? '#38BDF8'
-                      : sum > 0
-                      ? '#F8FAFC'
-                      : zone.thermalRole === 'base_anchor'
-                      ? '#D4AF37'
-                      : '#38BDF8';
+                  const auraFill =
+                    counts.baseSprays > 0
+                      ? 'rgba(245, 158, 11, 0.24)'
+                      : 'rgba(16, 185, 129, 0.24)';
+                  const strokeCol = isSelected
+                    ? '#38BDF8'
+                    : counts.baseSprays > 0
+                    ? '#F59E0B'
+                    : total > 0
+                    ? '#10B981'
+                    : '#64748B';
 
                   return (
                     <g
@@ -523,62 +585,63 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
                       onClick={() => setSelectedZoneId(zone.id)}
                       className="cursor-pointer"
                     >
+                      {total > 0 && (
+                        <circle
+                          cx={zone.svgCoords.x}
+                          cy={zone.svgCoords.y}
+                          r={14 + total * 4.5}
+                          fill={auraFill}
+                        />
+                      )}
                       {isSelected && (
                         <circle
                           cx={zone.svgCoords.x}
                           cy={zone.svgCoords.y}
-                          r={18}
+                          r={16}
                           fill="none"
-                          stroke="#ffffff"
+                          stroke="#38BDF8"
                           strokeWidth="1.2"
                           strokeDasharray="3 2"
-                          opacity={0.75}
+                          opacity={0.8}
                         />
                       )}
                       <circle
                         cx={zone.svgCoords.x}
                         cy={zone.svgCoords.y}
-                        r={sum > 0 ? 11.5 : 8.5}
-                        fill={sum > 0 ? color : 'rgba(8, 12, 22, 0.9)'}
-                        stroke={color}
-                        strokeWidth={isSelected ? 2.2 : 1.5}
+                        r={isSelected ? 11 : 8.5}
+                        fill={total > 0 ? '#0A1222' : 'rgba(15, 23, 42, 0.9)'}
+                        stroke={strokeCol}
+                        strokeWidth={isSelected ? 2.4 : 1.5}
                       />
                       <text
                         x={zone.svgCoords.x}
                         y={zone.svgCoords.y + 3.5}
                         textAnchor="middle"
-                        fontSize="9.5"
+                        fontSize="10"
                         fontWeight="700"
                         fontFamily="JetBrains Mono, monospace"
-                        fill={sum > 0 ? '#080C16' : '#E2E8F0'}
+                        fill={total > 0 ? '#FFFFFF' : '#94A3B8'}
                       >
-                        {sum > 0 ? sum : '+'}
+                        {total > 0 ? total : '+'}
                       </text>
                     </g>
                   );
                 })}
               </svg>
 
-              {/* Quick Zone Pills Below Silhouette */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1">
-                {SPRAY_ZONES_META.map((z) => {
-                  const c = allocation[z.id];
-                  const active = z.id === selectedZoneId;
-                  return (
-                    <button
-                      key={z.id}
-                      type="button"
-                      onClick={() => setSelectedZoneId(z.id)}
-                      className={`px-2 py-1 rounded-md text-[10px] font-mono transition cursor-pointer ${
-                        active
-                          ? 'bg-white text-[#080C16] font-semibold'
-                          : 'bg-white/[0.04] text-[#cfd8e3]/75 hover:text-white'
-                      }`}
-                    >
-                      {z.englishLabel} ({c.baseSprays + c.topSprays}×)
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center justify-center gap-4 mt-2 text-[11px] font-mono text-[#9FB2C9]">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400/50 border border-amber-400" />
+                  <span>Anchor Zone</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/50 border border-emerald-400" />
+                  <span>Top-Lift Zone</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full border border-[#38BDF8]" />
+                  <span>Selected</span>
+                </span>
               </div>
             </div>
           ) : (
@@ -606,9 +669,9 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
                 </div>
               </div>
               {!webglUnavailable ? (
-                <div ref={mountRef} className="w-full h-[270px]" />
+                <div ref={mountRef} className="w-full h-[310px]" />
               ) : (
-                <div className="h-[270px] flex items-center justify-center text-xs font-mono text-[#cfd8e3]/70 px-4 text-center">
+                <div className="h-[310px] flex items-center justify-center text-xs font-mono text-[#cfd8e3]/70 px-4 text-center">
                   3D Thermisch Torso Model · Borstbeen ({thermal.recommendedBaseSprays}×) · Hals/Kraag ({thermal.recommendedTopSprays}×)
                 </div>
               )}
@@ -616,42 +679,37 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
           )}
 
           {/* Legend */}
-          <div className="pointer-events-none px-4 pb-3 pt-2 flex items-center justify-between text-[10px] font-mono border-t border-white/8 bg-[#030a16]/75">
-            <span className="text-[#f4d97c] flex items-center gap-1.5">
+          <div className="pointer-events-none px-4 pb-3 pt-2 flex items-center justify-between text-[10px] font-mono border-t border-white/8 bg-[#030a16]/85">
+            <span className="text-[#f4d97c] flex items-center gap-1.5 tabular-nums">
               <Flame className="w-3 h-3" />
-              Base: {zoneEval.totalBaseSprays}×
+              <span>Base: {zoneEval.totalBaseSprays}×</span>
             </span>
             <span className="text-white tabular-nums">
               Sillage: {zoneEval.sillageRadiusMeters.toFixed(2)}m
             </span>
-            <span className="text-[#bae6fd] flex items-center gap-1.5">
+            <span className="text-[#bae6fd] flex items-center gap-1.5 tabular-nums">
               <Wind className="w-3 h-3" />
-              Lift: {zoneEval.totalTopSprays}×
+              <span>Lift: {zoneEval.totalTopSprays}×</span>
             </span>
           </div>
         </div>
 
-        {/* Right 6 cols: Selected Zone Controller + Ambient Temp Slider */}
-        <div className="md:col-span-6 flex flex-col justify-between gap-3.5">
+        {/* Right 6 cols: Selected Zone Controller + 8-Zone Active Matrix + Temp & Cloying */}
+        <div className="lg:col-span-6 flex flex-col justify-between gap-3.5">
           {/* Selected Zone Spray Allocator */}
           <div className="optical-well rounded-2xl p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#BAE6FD]">
-                  Geselecteerde Zone · {selectedZoneMeta.evaporationSpeed}
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#38BDF8]">
+                  Selected Target Zone · {selectedZoneMeta.evaporationSpeed}
                 </span>
                 <h4 className="text-base font-semibold text-white mt-0.5">
                   {selectedZoneMeta.label}
                 </h4>
               </div>
-              <button
-                type="button"
-                onClick={() => updateAllocation(DEFAULT_SPRAY_ZONE_ALLOCATION)}
-                className="px-2 py-1 rounded-md bg-white/[0.05] hover:bg-white/10 text-[10px] font-mono text-[#cfd8e3] flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
-              </button>
+              <span className="px-2 py-0.5 rounded bg-white/[0.06] border border-white/10 text-[10px] font-mono text-[#D7E2EA] shrink-0">
+                {selectedZoneMeta.region}
+              </span>
             </div>
             <p className="text-xs text-[#cfd8e3]/75 leading-relaxed">
               {selectedZoneMeta.thermalHint}
@@ -659,75 +717,118 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               {/* Base Sprays on this Zone */}
-              <div className="rounded-xl bg-white/[0.03] border border-white/10 px-3 py-2.5 flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] font-mono uppercase text-[#f4d97c]">
-                    Base Anchor
+              <div className="rounded-xl bg-[#050A14]/80 border border-amber-500/25 px-3 py-2.5 flex items-center justify-between">
+                <div className="min-w-0 pr-2">
+                  <div className="text-[10px] font-mono uppercase text-amber-400">
+                    Base-Heavy Anchor
                   </div>
-                  <div className="text-xs text-white truncate max-w-[110px]">
+                  <div className="text-xs text-white truncate">
                     {baseBottle.name}
                   </div>
                 </div>
-                <div className="inline-flex items-center gap-1">
+                <div className="inline-flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     aria-label="Minder base sprays op zone"
                     onClick={() => adjustZoneSpray(selectedZoneMeta.id, 'baseSprays', -1)}
-                    className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer"
+                    className="w-7 h-7 rounded-md bg-white/5 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer"
                   >
-                    <Minus className="w-3 h-3" />
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span className="w-5 text-center text-sm font-mono font-semibold text-white tabular-nums">
+                  <span className="w-6 text-center text-sm font-mono font-semibold text-amber-300 tabular-nums">
                     {selectedZoneCounts.baseSprays}
                   </span>
                   <button
                     type="button"
                     aria-label="Meer base sprays op zone"
                     onClick={() => adjustZoneSpray(selectedZoneMeta.id, 'baseSprays', 1)}
-                    className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer"
+                    className="w-7 h-7 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/35 flex items-center justify-center text-amber-200 cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" />
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
               {/* Top-Lift Sprays on this Zone */}
-              <div className="rounded-xl bg-white/[0.03] border border-white/10 px-3 py-2.5 flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] font-mono uppercase text-[#BAE6FD]">
-                    Top-Lift
+              <div className="rounded-xl bg-[#050A14]/80 border border-emerald-500/25 px-3 py-2.5 flex items-center justify-between">
+                <div className="min-w-0 pr-2">
+                  <div className="text-[10px] font-mono uppercase text-emerald-400">
+                    Top-Lift Layer
                   </div>
-                  <div className="text-xs text-white truncate max-w-[110px]">
+                  <div className="text-xs text-white truncate">
                     {topBottle.name}
                   </div>
                 </div>
-                <div className="inline-flex items-center gap-1">
+                <div className="inline-flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     aria-label="Minder top sprays op zone"
                     onClick={() => adjustZoneSpray(selectedZoneMeta.id, 'topSprays', -1)}
-                    className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer"
+                    className="w-7 h-7 rounded-md bg-white/5 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer"
                   >
-                    <Minus className="w-3 h-3" />
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span className="w-5 text-center text-sm font-mono font-semibold text-white tabular-nums">
+                  <span className="w-6 text-center text-sm font-mono font-semibold text-emerald-300 tabular-nums">
                     {selectedZoneCounts.topSprays}
                   </span>
                   <button
                     type="button"
                     aria-label="Meer top sprays op zone"
                     onClick={() => adjustZoneSpray(selectedZoneMeta.id, 'topSprays', 1)}
-                    className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center text-white cursor-pointer"
+                    className="w-7 h-7 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/35 flex items-center justify-center text-emerald-200 cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" />
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
             </div>
           </div>
 
+          {/* 8-Zone Active Spray Distribution Matrix */}
+          <div className="optical-well rounded-2xl p-3.5">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9FB2C9]">
+                Active Spray Distribution Matrix (8 Zones)
+              </h4>
+              <span className="text-[10px] font-mono text-[#9FB2C9]/70 tabular-nums">
+                Totaal: {zoneEval.totalSprays} sprays
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {SPRAY_ZONES_META.map((z) => {
+                const counts = allocation[z.id] || { baseSprays: 0, topSprays: 0 };
+                const active = z.id === selectedZoneId;
+                return (
+                  <button
+                    key={z.id}
+                    type="button"
+                    onClick={() => setSelectedZoneId(z.id)}
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-left transition cursor-pointer ${
+                      active
+                        ? 'bg-white/10 border-[#38BDF8]/55'
+                        : 'bg-[#050A14]/65 border-white/8 hover:border-white/20'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <span className="text-[11px] font-medium text-white truncate block">
+                        {z.englishLabel}
+                      </span>
+                      <span className="text-[9px] font-mono text-[#9FB2C9]/65">
+                        {z.region}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums shrink-0">
+                      <span className="text-amber-300">A:{counts.baseSprays}</span>
+                      <span className="text-emerald-300">L:{counts.topSprays}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Ambient Temp Slider */}
-          <div className="optical-well rounded-2xl p-4 flex flex-col gap-2">
+          <div className="optical-well rounded-2xl p-3.5 flex flex-col gap-2">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-[#cfd8e3]/80">Omgevingstemperatuur</span>
               <span className="text-white font-semibold tabular-nums">
@@ -785,7 +886,7 @@ export const ThermalZoneBodyMap3D: React.FC<ThermalZoneBodyMap3DProps> = ({
         <button
           type="button"
           onClick={() =>
-            onApplyRecommendedSprays(
+            applyThermalPresetToZones(
               thermal.recommendedBaseSprays,
               thermal.recommendedTopSprays
             )

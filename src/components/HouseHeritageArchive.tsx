@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Compass, Layers, MapPin, Search, Sparkles } from 'lucide-react';
-import { Fragrance } from '../types/fragrance';
+import { Fragrance, FragranceStatus } from '../types/fragrance';
 import { HOUSE_HERITAGE_ARCHIVE, HouseHeritageProfile } from '../data/houseHeritageData';
 import { LayeringRole, getProfileForBottle } from '../data/middleEastLayeringSystem';
 import { IngredientArtwork } from './IngredientArtwork';
@@ -10,18 +10,39 @@ interface HouseHeritageArchiveProps {
   bottles: Fragrance[];
   onOpenBottleInLab: (bottleId: string) => void;
   onLoadIntoLayering: (bottleId: string, role: LayeringRole) => void;
+  onCycleBottleStatus?: (bottleId: string) => void;
+}
+
+function getBottleStatus(b: Fragrance): FragranceStatus {
+  if (b.status) return b.status;
+  return b.owned ? 'OWNED' : 'CATALOG';
+}
+
+function statusPillClasses(status: FragranceStatus): string {
+  switch (status) {
+    case 'OWNED':
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+    case 'TESTED_WIN':
+      return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35';
+    case 'WISHLIST':
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+    default:
+      return 'bg-white/[0.05] text-[#9FB2C9] border-white/15';
+  }
 }
 
 export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
   bottles,
   onOpenBottleInLab,
   onLoadIntoLayering,
+  onCycleBottleStatus,
 }) => {
   const [selectedHouseId, setSelectedHouseId] = useState<string>(
     HOUSE_HERITAGE_ARCHIVE[0].id
   );
   const [bottleSearch, setBottleSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | LayeringRole>('all');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | FragranceStatus>('ALL');
 
   const activeHouse: HouseHeritageProfile = useMemo(
     () =>
@@ -63,6 +84,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
     const q = bottleSearch.trim().toLowerCase();
     return matchingBottles.filter(({ fragrance, role }) => {
       if (roleFilter !== 'all' && role !== roleFilter) return false;
+      if (statusFilter !== 'ALL' && getBottleStatus(fragrance) !== statusFilter) return false;
       if (!q) return true;
       return (
         fragrance.name.toLowerCase().includes(q) ||
@@ -71,7 +93,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
         fragrance.notes.some((n) => n.toLowerCase().includes(q))
       );
     });
-  }, [matchingBottles, bottleSearch, roleFilter]);
+  }, [matchingBottles, bottleSearch, roleFilter, statusFilter]);
 
   const [previewBottleId, setPreviewBottleId] = useState<string>(
     matchingBottles[0]?.fragrance.id || ''
@@ -80,6 +102,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
   useEffect(() => {
     setBottleSearch('');
     setRoleFilter('all');
+    setStatusFilter('ALL');
   }, [selectedHouseId]);
 
   useEffect(() => {
@@ -216,6 +239,19 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                   </button>
                 ))}
               </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | FragranceStatus)}
+                aria-label="Filter op status"
+                className="px-2.5 py-1.5 rounded-lg bg-[#080C16] border border-white/15 text-[11px] font-mono text-white focus:outline-none focus:border-[#BAE6FD]"
+              >
+                <option value="ALL">Alle statussen</option>
+                <option value="OWNED">Owned</option>
+                <option value="TESTED_WIN">Tested Win</option>
+                <option value="WISHLIST">Wishlist</option>
+                <option value="CATALOG">Catalog</option>
+              </select>
             </div>
           </div>
 
@@ -310,9 +346,24 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
 
                     <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#cfd8e3]/70 flex items-center justify-between gap-2">
                       <span className="truncate">{fragrance.house}</span>
-                      {fragrance.owned && (
-                        <span className="text-emerald-300 font-semibold shrink-0">Eigen</span>
-                      )}
+                      {(() => {
+                        const st = getBottleStatus(fragrance);
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCycleBottleStatus?.(fragrance.id);
+                            }}
+                            title="Klik om status te wisselen"
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono border shrink-0 cursor-pointer ${statusPillClasses(
+                              st
+                            )}`}
+                          >
+                            {st.replace('_', ' ')}
+                          </button>
+                        );
+                      })()}
                     </div>
                     <div className="text-base font-semibold text-white mt-0.5 leading-snug">
                       {fragrance.name}
@@ -320,6 +371,11 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                     {fragrance.inspiredBy && (
                       <div className="text-[11px] font-mono text-[#BAE6FD]/85 mt-0.5 truncate">
                         DNA → {fragrance.inspiredBy}
+                      </div>
+                    )}
+                    {fragrance.priceInfo && (
+                      <div className="text-[10px] font-mono text-[#f4d97c]/80 mt-0.5 truncate">
+                        {fragrance.priceInfo}
                       </div>
                     )}
                     <p className="text-[11px] text-[#cfd8e3]/75 mt-1.5 leading-relaxed line-clamp-2">

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, LayoutGrid, RotateCcw, Search, Sparkles, Star } from 'lucide-react';
-import { Fragrance } from '../types/fragrance';
+import { Fragrance, FragranceStatus } from '../types/fragrance';
 import { CollectionShowcaseSection } from './CollectionShowcaseSection';
 
 interface CatalogSidebarProps {
@@ -36,6 +36,14 @@ const PROVENANCE_OPTIONS = [
   { key: 'custom', label: 'Eigen' },
 ];
 
+const STATUS_OPTIONS: Array<{ key: 'ALL' | FragranceStatus; label: string }> = [
+  { key: 'ALL', label: 'Alle statussen' },
+  { key: 'OWNED', label: 'Owned' },
+  { key: 'TESTED_WIN', label: 'Tested Win' },
+  { key: 'WISHLIST', label: 'Wishlist' },
+  { key: 'CATALOG', label: 'Catalog' },
+];
+
 export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
   bottles,
   selectedId,
@@ -52,9 +60,12 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
   onResetCustom,
 }) => {
   const [vitrineView, setVitrineView] = useState<'grid' | 'collection'>('grid');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | FragranceStatus>('ALL');
   const catalogBottles = bottles.filter((b) => !b.isPartnerOnly);
 
   const filtered = catalogBottles.filter((f) => {
+    const resolvedStatus: FragranceStatus = f.status || (f.owned ? 'OWNED' : 'CATALOG');
+    if (statusFilter !== 'ALL' && resolvedStatus !== statusFilter) return false;
     if (segmentFilter === 'Mijn Collectie' && !f.owned) return false;
     if (
       segmentFilter !== 'Alle' &&
@@ -91,7 +102,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
 
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
-      const hay = `${f.house} ${f.name} ${f.segment} ${f.concentration} ${f.notes.join(' ')}`.toLowerCase();
+      const hay = `${f.house} ${f.name} ${f.segment} ${f.concentration} ${f.inspiredBy || ''} ${f.notes.join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -195,29 +206,29 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
         </div>
       </div>
 
-      {/* Search, Concentration Select & Provenance Bar */}
+      {/* Search, Concentration Select, Status & Provenance Bar */}
       <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-3.5">
-        <div className="sm:col-span-6 relative">
+        <div className="sm:col-span-5 relative">
           <Search className="w-3.5 h-3.5 text-[#BBCCD7]/55 absolute left-3.5 top-2.5 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Zoek op merk, geur of noot (kers, berk, oud)..."
+            placeholder="Zoek op merk, geur, DNA of noot..."
             className="w-full bg-[#0C0C0C] border border-[#D7E2EA]/20 focus:border-[#D7E2EA]/60 rounded-full pl-9 pr-4 py-1.5 text-xs text-[#D7E2EA] placeholder-[#BBCCD7]/40 outline-none transition"
           />
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
           <select
             value={concFilter}
             onChange={(e) => onConcFilterChange(e.target.value)}
             aria-label="Filter op concentratie"
-            className="w-full bg-[#0C0C0C] border border-[#D7E2EA]/20 focus:border-[#D7E2EA]/60 rounded-full px-3.5 py-1.5 text-xs font-mono text-[#D7E2EA] outline-none"
+            className="w-full bg-[#0C0C0C] border border-[#D7E2EA]/20 focus:border-[#D7E2EA]/60 rounded-full px-3 py-1.5 text-xs font-mono text-[#D7E2EA] outline-none"
           >
             {CONC_OPTIONS.map((c) => (
               <option key={c} value={c}>
-                {c === 'Alle' ? 'Alle concentraties' : c}
+                {c === 'Alle' ? 'Alle conc.' : c}
               </option>
             ))}
           </select>
@@ -225,10 +236,25 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
 
         <div className="sm:col-span-3">
           <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | FragranceStatus)}
+            aria-label="Filter op collectie-status"
+            className="w-full bg-[#0C0C0C] border border-[#D7E2EA]/20 focus:border-[#D7E2EA]/60 rounded-full px-3 py-1.5 text-xs font-mono text-[#D7E2EA] outline-none"
+          >
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="sm:col-span-2">
+          <select
             value={provenanceFilter}
             onChange={(e) => onProvenanceFilterChange(e.target.value)}
             aria-label="Filter op gegevensbron"
-            className="w-full bg-[#0C0C0C] border border-[#D7E2EA]/20 focus:border-[#D7E2EA]/60 rounded-full px-3.5 py-1.5 text-xs font-mono text-[#D7E2EA] outline-none"
+            className="w-full bg-[#0C0C0C] border border-[#D7E2EA]/20 focus:border-[#D7E2EA]/60 rounded-full px-3 py-1.5 text-xs font-mono text-[#D7E2EA] outline-none"
           >
             {PROVENANCE_OPTIONS.map((p) => (
               <option key={p.key} value={p.key}>
@@ -330,8 +356,10 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                           selected ? 'text-[#0C0C0C]/65' : 'text-[#D7E2EA]/55'
                         }`}
                       >
-                        {provenanceLabel(f.provenance)} ·{' '}
-                        {f.heaviness !== null ? `${f.heaviness}/10` : 'Onbekend'}
+                        {f.status === 'TESTED_WIN'
+                          ? 'WIN'
+                          : provenanceLabel(f.provenance)}{' '}
+                        · {f.priceInfo ? f.priceInfo : f.heaviness !== null ? `${f.heaviness}/10` : 'Onbekend'}
                       </div>
                     </div>
                   </button>

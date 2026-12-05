@@ -8,8 +8,10 @@ interface MacerationVaultPanelProps {
   topBottle: Fragrance;
   firstSprayDates: Record<string, string>;
   purchaseDates?: Record<string, string>;
+  macerationDaysOverrides?: Record<string, number>;
   onSetFirstSprayDate: (bottleId: string, isoDate: string | null) => void;
   onSetPurchaseDate?: (bottleId: string, isoDate: string | null) => void;
+  onIncrementMacerationDays?: (bottleId: string, deltaDays: number) => void;
 }
 
 function formatOffsetDate(daysAgo: number): string {
@@ -22,23 +24,26 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
   topBottle,
   firstSprayDates,
   purchaseDates = {},
+  macerationDaysOverrides = {},
   onSetFirstSprayDate,
   onSetPurchaseDate,
+  onIncrementMacerationDays,
 }) => {
   const [targetRole, setTargetRole] = useState<'base' | 'top'>('base');
   const activeBottle = targetRole === 'base' ? baseBottle : topBottle;
   const loggedDate = firstSprayDates[activeBottle.id] || '';
   const loggedPurchaseDate = purchaseDates[activeBottle.id] || '';
+  const overrideDays = macerationDaysOverrides[activeBottle.id] ?? activeBottle.macerationDays;
 
   const maturity = useMemo(
     () =>
       evaluateMacerationMaturity(
         activeBottle,
         loggedDate || null,
-        null,
+        typeof overrideDays === 'number' && !loggedDate ? overrideDays / 7 : null,
         loggedPurchaseDate || null
       ),
-    [activeBottle, loggedDate, loggedPurchaseDate]
+    [activeBottle, loggedDate, loggedPurchaseDate, overrideDays]
   );
 
   // Build SVG curve coordinates (width 420, height 138)
@@ -178,7 +183,7 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-mono text-[#cfd8e3]/55 mr-1">Snel loggen open-datum:</span>
+            <span className="text-[10px] font-mono text-[#cfd8e3]/55 mr-1">Snel loggen:</span>
             {[
               { label: 'Vandaag (W0)', days: 0 },
               { label: '14d (Week 2)', days: 14 },
@@ -202,6 +207,26 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
                 </button>
               );
             })}
+            {onIncrementMacerationDays && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (loggedDate) {
+                    const baseMs = Date.parse(loggedDate);
+                    if (!Number.isNaN(baseMs)) {
+                      const shifted = new Date(baseMs - 15 * 24 * 60 * 60 * 1000)
+                        .toISOString()
+                        .slice(0, 10);
+                      onSetFirstSprayDate(activeBottle.id, shifted);
+                    }
+                  }
+                  onIncrementMacerationDays(activeBottle.id, 15);
+                }}
+                className="px-2.5 py-1 rounded-md text-[11px] font-mono bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[#BAE6FD] hover:bg-[#38BDF8]/25 transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                +15d Maceratie
+              </button>
+            )}
           </div>
           {maturity.daysOwned !== null && (
             <span className="text-[11px] font-mono text-[#BAE6FD] tabular-nums">
@@ -218,8 +243,8 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
             {maturity.phaseCode} · {maturity.phaseTitle}
           </span>
           <span className="text-[#cfd8e3]/70 tabular-nums">
-            {maturity.isUserLogged
-              ? `Gelogd: ${maturity.daysElapsed}d (${maturity.weeksElapsed}w)`
+            {maturity.isUserLogged || typeof overrideDays === 'number'
+              ? `Maceratie: ${maturity.daysElapsed}d (${maturity.weeksElapsed}w)`
               : 'Niet gelogd · Basisstand Week 0'}
           </span>
         </div>

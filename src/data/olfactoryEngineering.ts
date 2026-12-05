@@ -1,9 +1,11 @@
 import {
   DnaFamilyKey,
   Fragrance,
+  OlfactoryVectors,
   SkinChemistryProfile,
   SprayZoneAllocation,
   SprayZoneId,
+  SprayZoneRegion,
 } from '../types/fragrance';
 import { AmbientEnvironmentKey } from './middleEastLayeringSystem';
 
@@ -1020,71 +1022,112 @@ export function evaluateStyleTargetRecipe(
 }
 
 /* ============================================================================
- * 7. ANATOMICAL SPRAY-ZONE BODY MAP EVALUATOR
+ * 7. ANATOMICAL 8-ZONE SPRAY-ZONE BODY MAP EVALUATOR
  * ========================================================================== */
 
-export const SPRAY_ZONES_META: Array<{
+export interface SprayZoneMeta {
   id: SprayZoneId;
   label: string;
   englishLabel: string;
+  region: SprayZoneRegion;
   thermalRole: 'base_anchor' | 'top_lift' | 'balanced';
   thermalHint: string;
   evaporationSpeed: string;
   svgCoords: { x: number; y: number };
-}> = [
+}
+
+export const SPRAY_ZONES_META: SprayZoneMeta[] = [
   {
     id: 'chest',
-    label: 'Borst (Hartzone)',
-    englishLabel: 'Chest',
+    label: 'Center Chest (Borstbeen)',
+    englishLabel: 'Center Chest',
+    region: 'CORE',
     thermalRole: 'base_anchor',
-    thermalHint: 'Hoogste kernwarmte onder kleding; ideaal voor Base-Heavy Anchors.',
+    thermalHint: 'Hoogste kernwarmte onder kleding; ideale ankerplek voor zware bases zonder overheersing.',
     evaporationSpeed: 'Traag · Gecontroleerde afgifte',
-    svgCoords: { x: 110, y: 128 },
+    svgCoords: { x: 150, y: 155 },
   },
   {
-    id: 'collarbone',
-    label: 'Sleutelbeen',
-    englishLabel: 'Collarbone',
+    id: 'collarbone_l',
+    label: 'Left Collarbone',
+    englishLabel: 'L Collarbone',
+    region: 'CORE',
     thermalRole: 'balanced',
-    thermalHint: 'Gebufferde warmte bij de kraagopening voor naadloze hartfusie.',
+    thermalHint: 'Linker sleutelbeen onder de kraag voor opstijgende warmte en naadloze hartfusie.',
     evaporationSpeed: 'Matig · Opstijgende kraagwarmte',
-    svgCoords: { x: 84, y: 94 },
+    svgCoords: { x: 112, y: 112 },
   },
   {
-    id: 'neck_sides',
-    label: 'Zijkanten Hals',
-    englishLabel: 'Sides of Neck',
+    id: 'collarbone_r',
+    label: 'Right Collarbone',
+    englishLabel: 'R Collarbone',
+    region: 'CORE',
+    thermalRole: 'balanced',
+    thermalHint: 'Rechter sleutelbeen voor symmetrische hartprojectie langs de revers.',
+    evaporationSpeed: 'Matig · Opstijgende kraagwarmte',
+    svgCoords: { x: 188, y: 112 },
+  },
+  {
+    id: 'neck_l',
+    label: 'Left Neck (Open Airflow)',
+    englishLabel: 'Left Neck',
+    region: 'UPPER',
     thermalRole: 'top_lift',
-    thermalHint: 'Open luchtstroom rond het gezicht; perfect voor citrus, thee en gember.',
+    thermalHint: 'Open luchtstroom links rond het gezicht; gereserveerd voor citrus, thee, gember en vijg.',
     evaporationSpeed: 'Snel · Directe projectie',
-    svgCoords: { x: 127, y: 74 },
+    svgCoords: { x: 128, y: 80 },
+  },
+  {
+    id: 'neck_r',
+    label: 'Right Neck (Open Airflow)',
+    englishLabel: 'Right Neck',
+    region: 'UPPER',
+    thermalRole: 'top_lift',
+    thermalHint: 'Open luchtstroom rechts; vermijd zware Extraits/Gourmands hier om cloying te voorkomen.',
+    evaporationSpeed: 'Snel · Directe projectie',
+    svgCoords: { x: 172, y: 80 },
   },
   {
     id: 'nape',
-    label: 'Nek (Achterzijde)',
+    label: 'Nape of Neck (Sillage Trail)',
     englishLabel: 'Nape',
+    region: 'UPPER',
     thermalRole: 'top_lift',
-    thermalHint: 'Creëert een zuiver sillage-spoor bij elke beweging zonder neusvermoeidheid.',
+    thermalHint: 'Achterzijde nek voor een zuiver sillage-spoor bij beweging zonder neusvermoeidheid.',
     evaporationSpeed: 'Stabiel · Langdurig sillage-spoor',
-    svgCoords: { x: 110, y: 58 },
+    svgCoords: { x: 150, y: 52 },
   },
   {
-    id: 'wrists',
-    label: 'Polsen',
-    englishLabel: 'Wrists',
+    id: 'wrist_l',
+    label: 'Left Wrist (Pulse Point)',
+    englishLabel: 'Left Wrist',
+    region: 'PULSE',
     thermalRole: 'balanced',
-    thermalHint: 'Dynamische gebaren-aura; wrijf nooit de polsen tegen elkaar.',
+    thermalHint: 'Dynamische gebaren-aura links; nooit wrijven om de topnoten intact te houden.',
     evaporationSpeed: 'Gemiddeld · Actieve luchtstroom',
-    svgCoords: { x: 46, y: 196 },
+    svgCoords: { x: 52, y: 245 },
+  },
+  {
+    id: 'wrist_r',
+    label: 'Right Wrist (Pulse Point)',
+    englishLabel: 'Right Wrist',
+    region: 'PULSE',
+    thermalRole: 'balanced',
+    thermalHint: 'Dynamische gebaren-aura rechts; ideaal voor citrus-lifts en snelle polstests.',
+    evaporationSpeed: 'Gemiddeld · Actieve luchtstroom',
+    svgCoords: { x: 248, y: 245 },
   },
 ];
 
 export const DEFAULT_SPRAY_ZONE_ALLOCATION: SprayZoneAllocation = {
-  chest: { baseSprays: 2, topSprays: 0 },
-  collarbone: { baseSprays: 0, topSprays: 1 },
-  neck_sides: { baseSprays: 0, topSprays: 2 },
+  chest: { baseSprays: 1, topSprays: 0 },
+  collarbone_l: { baseSprays: 0, topSprays: 1 },
+  collarbone_r: { baseSprays: 0, topSprays: 1 },
+  neck_l: { baseSprays: 0, topSprays: 1 },
+  neck_r: { baseSprays: 0, topSprays: 0 },
   nape: { baseSprays: 0, topSprays: 0 },
-  wrists: { baseSprays: 0, topSprays: 0 },
+  wrist_l: { baseSprays: 0, topSprays: 0 },
+  wrist_r: { baseSprays: 0, topSprays: 0 },
 };
 
 export interface AnatomicalZoneEvaluation {
@@ -1107,16 +1150,16 @@ export function evaluateAnatomicalZoneSprays(
   let totalBaseSprays = 0;
   let totalTopSprays = 0;
   let activeZonesCount = 0;
-  let openAirBaseCount = 0;
+  let upperAnchorCount = 0;
 
   for (const zone of SPRAY_ZONES_META) {
-    const entry = allocation[zone.id];
+    const entry = allocation[zone.id] || { baseSprays: 0, topSprays: 0 };
     const sum = entry.baseSprays + entry.topSprays;
     if (sum > 0) activeZonesCount += 1;
     totalBaseSprays += entry.baseSprays;
     totalTopSprays += entry.topSprays;
-    if (zone.id === 'neck_sides' || zone.id === 'wrists') {
-      openAirBaseCount += entry.baseSprays;
+    if (zone.region === 'UPPER') {
+      upperAnchorCount += entry.baseSprays;
     }
   }
 
@@ -1130,17 +1173,17 @@ export function evaluateAnatomicalZoneSprays(
   const rawSillage =
     (totalBaseSprays * (0.28 + baseWeight * 0.025) + totalTopSprays * 0.24) * tempMultiplier;
   const sillageRadiusMeters = Number(
-    Math.max(0.35, Math.min(2.85, rawSillage)).toFixed(2)
+    Math.max(0.35, Math.min(3.4, rawSillage)).toFixed(2)
   );
 
   let cloyingRiskLevel: AnatomicalZoneEvaluation['cloyingRiskLevel'] = 'Laag';
   let cloyingRiskAlert: string | null = null;
 
-  if ((isExtrait && totalBaseSprays >= 3) || (totalBaseSprays >= 3 && ambientTempC >= 19) || openAirBaseCount >= 2) {
+  if (upperAnchorCount >= 2 || (isExtrait && totalBaseSprays >= 3) || (totalBaseSprays >= 3 && ambientTempC >= 19)) {
     cloyingRiskLevel = 'Hoog';
     cloyingRiskAlert =
-      openAirBaseCount >= 2
-        ? `Hoog cloying-risico: ${openAirBaseCount}× ${base.name} direct op halszijden/polsen zit te dicht bij de neus. Verplaats de Base Anchor naar Borst of Sleutelbeen.`
+      upperAnchorCount >= 2
+        ? `Hoog cloying-risico: ${upperAnchorCount}× ${base.name} in UPPER-zones (Hals/Nek) zit te dicht bij de neus. Verplaats de Base Anchor naar Chest/Collarbone.`
         : `Hoog cloying-risico: ${totalBaseSprays}× ${base.name} (${base.concentration}) bij ${ambientTempC}°C overstemt ${top.name}. Beperk de basis tot 1–2 borst-sprays.`;
   } else if (totalSprays >= 7 || (totalBaseSprays > totalTopSprays && baseWeight >= 8)) {
     cloyingRiskLevel = 'Matig';
@@ -1163,4 +1206,408 @@ export function evaluateAnatomicalZoneSprays(
     placementSummary,
   };
 }
+
+/* ============================================================================
+ * 8. 6-AXIS OLFACTORY VECTORS, 14H TELEMETRY ENGINE & ROYAL NICHE PRESETS
+ * ========================================================================== */
+
+const CURATED_OLFACTORY_VECTORS: Record<string, OlfactoryVectors> = {
+  'jpg-paradise-garden': { freshGreen: 9.6, citrusAquatic: 7.4, woodyEarthy: 6.2, spicyResinous: 3.5, sweetGourmand: 5.4, leatherSmoky: 1.0 },
+  'coach-green': { freshGreen: 9.2, citrusAquatic: 6.8, woodyEarthy: 6.5, spicyResinous: 3.0, sweetGourmand: 2.2, leatherSmoky: 0.8 },
+  'larive-aqua': { freshGreen: 6.5, citrusAquatic: 9.4, woodyEarthy: 4.5, spicyResinous: 2.0, sweetGourmand: 1.2, leatherSmoky: 0.5 },
+  'larive-extreme': { freshGreen: 5.2, citrusAquatic: 6.0, woodyEarthy: 6.8, spicyResinous: 7.4, sweetGourmand: 2.5, leatherSmoky: 4.8 },
+  'larive-heroic': { freshGreen: 2.2, citrusAquatic: 1.5, woodyEarthy: 4.5, spicyResinous: 7.5, sweetGourmand: 8.4, leatherSmoky: 2.0 },
+  'boss-limited': { freshGreen: 4.8, citrusAquatic: 4.2, woodyEarthy: 7.2, spicyResinous: 6.8, sweetGourmand: 5.5, leatherSmoky: 1.5 },
+  'matrix-base-7-jean-paul-gaultier-le-male-elixir': { freshGreen: 2.5, citrusAquatic: 1.0, woodyEarthy: 4.2, spicyResinous: 7.2, sweetGourmand: 9.6, leatherSmoky: 4.5 },
+  'jpg-lemale-elixir': { freshGreen: 2.5, citrusAquatic: 1.0, woodyEarthy: 4.2, spicyResinous: 7.2, sweetGourmand: 9.6, leatherSmoky: 4.5 },
+  'theom-royal-affair': { freshGreen: 1.2, citrusAquatic: 1.5, woodyEarthy: 5.8, spicyResinous: 8.4, sweetGourmand: 8.8, leatherSmoky: 2.2 },
+  'theom-heavens-reserve': { freshGreen: 0.8, citrusAquatic: 1.0, woodyEarthy: 6.2, spicyResinous: 8.6, sweetGourmand: 9.4, leatherSmoky: 2.8 },
+  'lattafa-khamrah': { freshGreen: 0.5, citrusAquatic: 1.2, woodyEarthy: 5.5, spicyResinous: 8.8, sweetGourmand: 9.7, leatherSmoky: 2.0 },
+  'lattafa-khamrah-qahwa': { freshGreen: 0.6, citrusAquatic: 1.0, woodyEarthy: 6.2, spicyResinous: 9.0, sweetGourmand: 9.2, leatherSmoky: 4.4 },
+  'lattafa-asad-bourbon': { freshGreen: 1.4, citrusAquatic: 1.6, woodyEarthy: 6.8, spicyResinous: 8.6, sweetGourmand: 8.0, leatherSmoky: 3.8 },
+  'fa-liquid-brun': { freshGreen: 1.4, citrusAquatic: 1.8, woodyEarthy: 6.6, spicyResinous: 8.5, sweetGourmand: 9.1, leatherSmoky: 2.4 },
+  'fa-royal-blend-sequoia': { freshGreen: 1.0, citrusAquatic: 1.4, woodyEarthy: 7.8, spicyResinous: 8.4, sweetGourmand: 8.5, leatherSmoky: 4.8 },
+  'alhambra-jean-lowe-azure': { freshGreen: 6.2, citrusAquatic: 9.6, woodyEarthy: 4.4, spicyResinous: 4.2, sweetGourmand: 2.0, leatherSmoky: 0.8 },
+  'fa-vulcan-feu': { freshGreen: 6.6, citrusAquatic: 8.4, woodyEarthy: 5.8, spicyResinous: 5.2, sweetGourmand: 5.6, leatherSmoky: 1.6 },
+  'arabiyat-marwa': { freshGreen: 7.6, citrusAquatic: 9.1, woodyEarthy: 6.0, spicyResinous: 4.8, sweetGourmand: 2.2, leatherSmoky: 1.8 },
+  'kl-bois-de-vetiver': { freshGreen: 7.4, citrusAquatic: 7.2, woodyEarthy: 8.8, spicyResinous: 3.5, sweetGourmand: 1.4, leatherSmoky: 2.6 },
+  'jimmy-choo-man-aqua': { freshGreen: 6.8, citrusAquatic: 9.1, woodyEarthy: 5.2, spicyResinous: 3.6, sweetGourmand: 1.8, leatherSmoky: 0.8 },
+  'chanel-allure-homme-sport': { freshGreen: 5.0, citrusAquatic: 8.8, woodyEarthy: 5.4, spicyResinous: 4.0, sweetGourmand: 5.2, leatherSmoky: 0.6 },
+  'armani-code': { freshGreen: 2.5, citrusAquatic: 4.0, woodyEarthy: 6.8, spicyResinous: 7.2, sweetGourmand: 6.8, leatherSmoky: 6.4 },
+  'tommy-hilfiger-tommy': { freshGreen: 8.0, citrusAquatic: 7.8, woodyEarthy: 3.5, spicyResinous: 2.2, sweetGourmand: 3.0, leatherSmoky: 0.4 },
+  'van-gils-frosted': { freshGreen: 6.6, citrusAquatic: 8.4, woodyEarthy: 4.6, spicyResinous: 2.4, sweetGourmand: 1.5, leatherSmoky: 0.5 },
+  'jawhara-sweet-dates': { freshGreen: 0.8, citrusAquatic: 1.0, woodyEarthy: 4.8, spicyResinous: 6.5, sweetGourmand: 9.5, leatherSmoky: 1.5 },
+  'jawhara-golden-nectar': { freshGreen: 4.2, citrusAquatic: 6.4, woodyEarthy: 4.5, spicyResinous: 2.5, sweetGourmand: 6.5, leatherSmoky: 0.5 },
+  'swiss-arabian-shaghaf-oud': { freshGreen: 0.5, citrusAquatic: 0.5, woodyEarthy: 8.2, spicyResinous: 9.0, sweetGourmand: 8.5, leatherSmoky: 7.4 },
+  'afnan-rare-reef': { freshGreen: 9.4, citrusAquatic: 8.2, woodyEarthy: 5.8, spicyResinous: 4.2, sweetGourmand: 5.2, leatherSmoky: 1.2 },
+  'afnan-historic-sahara': { freshGreen: 1.5, citrusAquatic: 2.2, woodyEarthy: 6.4, spicyResinous: 8.6, sweetGourmand: 8.9, leatherSmoky: 2.2 },
+  'afnan-stardust': { freshGreen: 3.2, citrusAquatic: 7.6, woodyEarthy: 6.8, spicyResinous: 7.4, sweetGourmand: 7.8, leatherSmoky: 2.5 },
+  'afnan-rare-carbon': { freshGreen: 4.5, citrusAquatic: 1.2, woodyEarthy: 8.4, spicyResinous: 6.2, sweetGourmand: 1.8, leatherSmoky: 9.4 },
+  'afnan-9pm': { freshGreen: 2.0, citrusAquatic: 3.2, woodyEarthy: 3.8, spicyResinous: 6.5, sweetGourmand: 9.2, leatherSmoky: 1.2 },
+  'afnan-9pm-elixir': { freshGreen: 1.8, citrusAquatic: 1.4, woodyEarthy: 7.2, spicyResinous: 8.8, sweetGourmand: 6.8, leatherSmoky: 7.6 },
+  'afnan-9pm-rebel': { freshGreen: 7.2, citrusAquatic: 6.8, woodyEarthy: 7.8, spicyResinous: 3.5, sweetGourmand: 5.6, leatherSmoky: 3.2 },
+  'afnan-turathi-electric': { freshGreen: 6.5, citrusAquatic: 9.0, woodyEarthy: 5.2, spicyResinous: 2.8, sweetGourmand: 2.4, leatherSmoky: 0.8 },
+  'afnan-turathi-blue': { freshGreen: 5.5, citrusAquatic: 9.2, woodyEarthy: 6.6, spicyResinous: 4.5, sweetGourmand: 2.2, leatherSmoky: 1.5 },
+  'afnan-supremacy-silver': { freshGreen: 6.8, citrusAquatic: 7.4, woodyEarthy: 7.6, spicyResinous: 3.4, sweetGourmand: 3.2, leatherSmoky: 5.8 },
+  'matrix-base-39-afnan-supremacy-not-only-intense': { freshGreen: 6.4, citrusAquatic: 6.5, woodyEarthy: 8.8, spicyResinous: 5.6, sweetGourmand: 2.8, leatherSmoky: 6.5 },
+  'afnan-supremacy-noi': { freshGreen: 6.4, citrusAquatic: 6.5, woodyEarthy: 8.8, spicyResinous: 5.6, sweetGourmand: 2.8, leatherSmoky: 6.5 },
+  'afnan-9am-dive': { freshGreen: 7.5, citrusAquatic: 8.8, woodyEarthy: 5.8, spicyResinous: 3.8, sweetGourmand: 2.6, leatherSmoky: 2.0 },
+  'mykonos-inception': { freshGreen: 7.8, citrusAquatic: 9.4, woodyEarthy: 6.2, spicyResinous: 4.8, sweetGourmand: 2.4, leatherSmoky: 1.8 },
+  'mykonos-sorrento': { freshGreen: 7.4, citrusAquatic: 9.2, woodyEarthy: 5.8, spicyResinous: 4.2, sweetGourmand: 2.5, leatherSmoky: 0.8 },
+  'mykonos-glitch': { freshGreen: 7.2, citrusAquatic: 8.5, woodyEarthy: 7.8, spicyResinous: 4.0, sweetGourmand: 2.6, leatherSmoky: 4.4 },
+  'mykonos-slow-living': { freshGreen: 7.0, citrusAquatic: 9.0, woodyEarthy: 4.0, spicyResinous: 1.8, sweetGourmand: 2.2, leatherSmoky: 0.4 },
+  'mykonos-dreamscape': { freshGreen: 5.8, citrusAquatic: 7.5, woodyEarthy: 6.8, spicyResinous: 5.5, sweetGourmand: 6.4, leatherSmoky: 3.2 },
+  'mykonos-empire': { freshGreen: 6.8, citrusAquatic: 9.5, woodyEarthy: 3.2, spicyResinous: 2.5, sweetGourmand: 4.8, leatherSmoky: 0.4 },
+  'mykonos-on-the-rocks': { freshGreen: 1.4, citrusAquatic: 2.0, woodyEarthy: 6.2, spicyResinous: 8.5, sweetGourmand: 8.8, leatherSmoky: 2.0 },
+  'mykonos-reflection': { freshGreen: 6.5, citrusAquatic: 9.4, woodyEarthy: 5.0, spicyResinous: 3.8, sweetGourmand: 2.8, leatherSmoky: 0.8 },
+  'mykonos-bonfire-vanilla': { freshGreen: 1.0, citrusAquatic: 0.8, woodyEarthy: 8.2, spicyResinous: 7.8, sweetGourmand: 8.0, leatherSmoky: 8.6 },
+  'mykonos-untamed': { freshGreen: 6.8, citrusAquatic: 7.6, woodyEarthy: 7.4, spicyResinous: 3.0, sweetGourmand: 4.2, leatherSmoky: 1.4 },
+};
+
+export function getBottleOlfactoryVectors(bottle: Fragrance): OlfactoryVectors {
+  if (bottle.vectors) return bottle.vectors;
+  if (CURATED_OLFACTORY_VECTORS[bottle.id]) {
+    return CURATED_OLFACTORY_VECTORS[bottle.id];
+  }
+
+  const joined = `${bottle.name} ${bottle.notes.join(' ')} ${bottle.inspiredBy || ''}`.toLowerCase();
+  const heaviness = bottle.heaviness ?? (bottle.temp === 'Fris' ? 4 : bottle.temp === 'Donker' ? 8 : 6);
+  const isFresh = bottle.temp === 'Fris';
+  const isDark = bottle.temp === 'Donker';
+
+  const hasGreen = /vijg|kiwi|munt|groen|basilicum|rozemarijn|salie|thee|ananas|appel/.test(joined);
+  const hasCitrus = /bergamot|citroen|mandarijn|grapefruit|limoen|zeewater|marien|aquat|ambroxan|ambergris/.test(joined);
+  const hasWood = /ceder|sandel|vetiver|eikenmos|hout|berk|patchouli|guaiac|cipres/.test(joined);
+  const hasSpice = /kaneel|kardemom|peper|gember|saffraan|nootmuskaat|kruid|wierook|hars|benzo/.test(joined);
+  const hasSweet = /vanille|praline|dadels|honing|karamel|tonka|suiker|cognac|koffie|kers|mango|toffee/.test(joined);
+  const hasLeatherSmoke = /leer|oud|tabak|rook|berk|labdanum|cistus|castoreum/.test(joined);
+
+  return {
+    freshGreen: Number(Math.min(9.5, (hasGreen ? 7.2 : isFresh ? 6.0 : 2.1)).toFixed(1)),
+    citrusAquatic: Number(Math.min(9.6, (hasCitrus ? 7.8 : isFresh ? 7.4 : 2.0)).toFixed(1)),
+    woodyEarthy: Number(Math.min(9.4, (hasWood ? 6.8 + heaviness * 0.16 : 4.2 + heaviness * 0.2)).toFixed(1)),
+    spicyResinous: Number(Math.min(9.5, (hasSpice ? 6.4 + heaviness * 0.22 : isDark ? 6.8 : 3.2)).toFixed(1)),
+    sweetGourmand: Number(Math.min(9.7, (hasSweet ? 6.6 + heaviness * 0.22 : isFresh ? 2.6 : 5.4)).toFixed(1)),
+    leatherSmoky: Number(Math.min(9.5, (hasLeatherSmoke ? 6.8 + heaviness * 0.18 : isDark ? 5.6 : 1.4)).toFixed(1)),
+  };
+}
+
+export function getBottleSkinScore(bottle: Fragrance): number {
+  if (typeof bottle.skinChemistryScore === 'number') return bottle.skinChemistryScore;
+  const fam = classifyBottleDnaFamily(bottle);
+  if (fam === 'green_fig_herbal') return 9.4;
+  if (fam === 'citrus_ginger_tea') return 8.9;
+  if (fam === 'woody_leather_oud') return 8.7;
+  if (fam === 'amber_vanilla_gourmand') return 8.1;
+  return 7.6;
+}
+
+export function getConcentrationMultiplier(concentration: string): number {
+  const lower = concentration.toLowerCase();
+  if (lower.includes('oil') || lower.includes('olie')) return 1.35;
+  if (lower.includes('extrait') || lower.includes('elixir') || lower.includes('parfum')) return 1.25;
+  if (lower.includes('edt')) return 0.85;
+  return 1.0;
+}
+
+export interface RoyalNichePreset {
+  id: string;
+  house: string;
+  subtitle: string;
+  description: string;
+  anchorId: string;
+  topLiftId: string;
+  anchorSprays: number;
+  topLiftSprays: number;
+  accent: string;
+}
+
+export const ROYAL_NICHE_PRESETS: RoyalNichePreset[] = [
+  {
+    id: 'crivelli-friction',
+    house: 'Maison Crivelli',
+    subtitle: 'Sharp Friction: Green Fig/Fruit vs. Dark Leather/Wood',
+    description:
+      'High-tension contrast inspired by Oud Maracujá & Cuir Infrarouge: dry leather/wood anchor pierced by vibrant green fig & mint.',
+    anchorId: 'afnan-rare-carbon',
+    topLiftId: 'jpg-paradise-garden',
+    anchorSprays: 1,
+    topLiftSprays: 3,
+    accent: '#10B981',
+  },
+  {
+    id: 'pdm-greenley',
+    house: 'Parfums de Marly (Fresh/Green)',
+    subtitle: 'Greenley / Sedley Polished Contrast',
+    description:
+      'Dry vetiver & ambroxan foundation supporting crisp green kiwi, rosemary & moss lift without syrupy weight.',
+    anchorId: 'kl-bois-de-vetiver',
+    topLiftId: 'coach-green',
+    anchorSprays: 2,
+    topLiftSprays: 3,
+    accent: '#34D399',
+  },
+  {
+    id: 'pdm-althair',
+    house: 'Parfums de Marly (Spiced Royal)',
+    subtitle: 'Althaïr / Layton Balanced Warmth',
+    description:
+      'Spiced cinnamon-praline Extrait base ventilated with sparkling citrus-tea Extrait lift so it never becomes cloying.',
+    anchorId: 'afnan-historic-sahara',
+    topLiftId: 'mykonos-inception',
+    anchorSprays: 1,
+    topLiftSprays: 3,
+    accent: '#F59E0B',
+  },
+  {
+    id: 'creed-airy',
+    house: 'Creed',
+    subtitle: 'Transparent Citrus, Pineapple, Birch & Vetiver',
+    description:
+      'Airy, crisp niche architecture with zero heavy gourmand syrup—built for all-day clarity and clean sillage.',
+    anchorId: 'kl-bois-de-vetiver',
+    topLiftId: 'mykonos-glitch',
+    anchorSprays: 2,
+    topLiftSprays: 3,
+    accent: '#38BDF8',
+  },
+  {
+    id: 'nishane-extrait',
+    house: 'Nishane',
+    subtitle: 'Extrait Density & Evolving Drydown',
+    description:
+      'High-concentration spiced/smoky Extrait anchor (max 1–2 sprays) topped with expressive green-fig Extrait lift.',
+    anchorId: 'afnan-9pm-elixir',
+    topLiftId: 'afnan-rare-reef',
+    anchorSprays: 1,
+    topLiftSprays: 3,
+    accent: '#C084FC',
+  },
+];
+
+export interface HourlyDecayPoint {
+  hour: number;
+  topLiftIntensity: number;
+  anchorIntensity: number;
+  totalProjection: number;
+}
+
+export interface AdvancedFusionTelemetry {
+  combinedVectors: OlfactoryVectors;
+  tensionScore: number;
+  skinChemistryMatch: number;
+  cloyingRisk: 'LOW' | 'MODERATE' | 'HIGH';
+  cloyingMessage: string;
+  totalMlAtomized: number;
+  estimatedLongevityHours: number;
+  sillageRadiusMeters: number;
+  hourlyCurve: HourlyDecayPoint[];
+}
+
+export function evaluateAdvancedFusionTelemetry(
+  anchor: Fragrance,
+  topLift: Fragrance,
+  allocation: SprayZoneAllocation,
+  macerationDaysById: Record<string, number> = {}
+): AdvancedFusionTelemetry {
+  let totalAnchorSprays = 0;
+  let totalTopSprays = 0;
+  let upperNeckAnchor = 0;
+
+  for (const zone of SPRAY_ZONES_META) {
+    const entry = allocation[zone.id] || { baseSprays: 0, topSprays: 0 };
+    totalAnchorSprays += entry.baseSprays;
+    totalTopSprays += entry.topSprays;
+    if (zone.region === 'UPPER') {
+      upperNeckAnchor += entry.baseSprays;
+    }
+  }
+
+  const effAnchorSprays = Math.max(totalAnchorSprays, 1);
+  const effTopSprays = Math.max(totalTopSprays, 1);
+
+  const anchorMacDays = macerationDaysById[anchor.id] ?? anchor.macerationDays ?? 0;
+  const topMacDays = macerationDaysById[topLift.id] ?? topLift.macerationDays ?? 0;
+
+  const aMult =
+    getConcentrationMultiplier(anchor.concentration) *
+    (1 + Math.min(anchorMacDays, 90) / 600);
+  const tMult =
+    getConcentrationMultiplier(topLift.concentration) *
+    (1 + Math.min(topMacDays, 90) / 600);
+
+  const aWeight = effAnchorSprays * aMult;
+  const tWeight = effTopSprays * tMult;
+  const totalWeight = aWeight + tWeight;
+
+  const anchorVec = getBottleOlfactoryVectors(anchor);
+  const topVec = getBottleOlfactoryVectors(topLift);
+
+  const vectorKeys: Array<keyof OlfactoryVectors> = [
+    'freshGreen',
+    'citrusAquatic',
+    'woodyEarthy',
+    'spicyResinous',
+    'sweetGourmand',
+    'leatherSmoky',
+  ];
+
+  const combinedVectors = {} as OlfactoryVectors;
+  for (const k of vectorKeys) {
+    const raw = (anchorVec[k] * aWeight + topVec[k] * tWeight) / totalWeight;
+    combinedVectors[k] = Number(Math.min(10, raw * 1.12).toFixed(1));
+  }
+
+  const brightAxis = (combinedVectors.freshGreen + combinedVectors.citrusAquatic) / 2;
+  const darkAxis =
+    (combinedVectors.woodyEarthy +
+      combinedVectors.spicyResinous +
+      combinedVectors.leatherSmoky) /
+    3;
+  const balanceFactor = 1 - Math.abs(brightAxis - darkAxis) / 10;
+  const magnitudeFactor = (brightAxis + darkAxis) / 20;
+  const tensionScore = Math.round(
+    Math.min(99, Math.max(18, balanceFactor * magnitudeFactor * 145))
+  );
+
+  const sweetLoad = (anchorVec.sweetGourmand * aWeight + topVec.sweetGourmand * tWeight) / 2.2;
+  const anchorConcLower = anchor.concentration.toLowerCase();
+  const isDenseAnchor =
+    anchorConcLower.includes('extrait') || anchorConcLower.includes('elixir');
+
+  let cloyingRisk: AdvancedFusionTelemetry['cloyingRisk'] = 'LOW';
+  let cloyingMessage =
+    'Optimale lucht & contrast-balans. Frisse/houtige lift houdt de basis ademend.';
+
+  if (sweetLoad > 17 || (isDenseAnchor && totalAnchorSprays >= 3) || upperNeckAnchor >= 2) {
+    cloyingRisk = 'HIGH';
+    cloyingMessage =
+      upperNeckAnchor >= 2
+        ? 'Anchor te hoog in UPPER-halszone gesprayd! Verplaats zware basesprays naar Borst/Sleutelbeen.'
+        : 'Hoge gourmand-/extrait-dichtheid gedetecteerd. Verlaag Anchor naar 1 spray of verhoog groene/citrus-lift.';
+  } else if (sweetLoad > 11.5 || totalAnchorSprays >= 3) {
+    cloyingRisk = 'MODERATE';
+    cloyingMessage =
+      'Rijke avond-dichtheid. Ideaal bij koeler weer (<15°C) of ruime open lucht.';
+  }
+
+  const anchorSkin = getBottleSkinScore(anchor);
+  const topSkin = getBottleSkinScore(topLift);
+  const skinMatchRaw =
+    ((anchorSkin * aWeight + topSkin * tWeight) / totalWeight) * 10;
+  const skinChemistryMatch = Math.round(Math.min(99, skinMatchRaw));
+
+  const estimatedLongevityHours = Number(
+    Math.min(
+      15.5,
+      6.2 + aMult * 2.8 + tMult * 1.4 + (totalAnchorSprays + totalTopSprays) * 0.25
+    ).toFixed(1)
+  );
+  const sillageRadiusMeters = Number(
+    Math.min(3.4, 0.9 + (aWeight * 0.28 + tWeight * 0.34)).toFixed(1)
+  );
+  const totalMlAtomized = Number(
+    ((totalAnchorSprays + totalTopSprays) * 0.1).toFixed(2)
+  );
+
+  const hourlyCurve: HourlyDecayPoint[] = Array.from({ length: 15 }, (_, hour) => {
+    const topDecay = Math.min(
+      100,
+      Math.round(92 * tMult * Math.exp(-0.21 * hour) * (0.75 + effTopSprays * 0.12))
+    );
+    const anchorPeak =
+      hour <= 2
+        ? 55 + hour * 16
+        : Math.round(
+            95 * aMult * Math.exp(-0.085 * (hour - 2)) * (0.75 + effAnchorSprays * 0.12)
+          );
+    const anchorIntensity = Math.min(100, Math.max(8, anchorPeak));
+    const totalProjection = Math.min(
+      100,
+      Math.round(topDecay * 0.48 + anchorIntensity * 0.62)
+    );
+    return {
+      hour,
+      topLiftIntensity: Math.max(4, topDecay),
+      anchorIntensity,
+      totalProjection,
+    };
+  });
+
+  return {
+    combinedVectors,
+    tensionScore,
+    skinChemistryMatch,
+    cloyingRisk,
+    cloyingMessage,
+    totalMlAtomized,
+    estimatedLongevityHours,
+    sillageRadiusMeters,
+    hourlyCurve,
+  };
+}
+
+export const TYPESCRIPT_SCHEMA_BLUEPRINT = `// ScentLab Core TypeScript Schema v2.4 (PWA & Tauri Ready)
+export type FragranceStatus = 'OWNED' | 'WISHLIST' | 'TESTED_WIN' | 'CATALOG';
+export type ConcentrationType = 'EDT' | 'EDP' | 'Extrait' | 'Oil';
+export type LayeringRole = 'base_anchor' | 'top_lift' | 'bridge';
+export type SprayZoneRegion = 'CORE' | 'UPPER' | 'PULSE';
+
+export interface OlfactoryVectors {
+  freshGreen: number;     // 0 - 10
+  citrusAquatic: number;  // 0 - 10
+  woodyEarthy: number;    // 0 - 10
+  spicyResinous: number;  // 0 - 10
+  sweetGourmand: number;  // 0 - 10
+  leatherSmoky: number;   // 0 - 10
+}
+
+export interface Fragrance {
+  id: string;
+  name: string;
+  house: string;
+  segment: string;
+  status?: FragranceStatus;
+  concentration: string;
+  layerRole?: LayeringRole;
+  inspiredBy?: string;
+  priceInfo?: string;
+  macerationDays?: number;
+  skinChemistryScore?: number; // 1.0 - 10.0 calibrated to user skin
+  notes: string[];
+  vectors?: OlfactoryVectors;
+}
+
+export type SprayZoneId =
+  | 'chest'
+  | 'collarbone_l'
+  | 'collarbone_r'
+  | 'neck_l'
+  | 'neck_r'
+  | 'nape'
+  | 'wrist_l'
+  | 'wrist_r';
+
+export type SprayZoneAllocation = Record<
+  SprayZoneId,
+  { baseSprays: number; topSprays: number }
+>;
+
+export interface AdvancedFusionTelemetry {
+  combinedVectors: OlfactoryVectors;
+  tensionScore: number;        // 0 - 100% (Fresh/Green vs Dark/Woody contrast)
+  skinChemistryMatch: number;  // 0 - 100%
+  cloyingRisk: 'LOW' | 'MODERATE' | 'HIGH';
+  cloyingMessage: string;
+  totalMlAtomized: number;
+  estimatedLongevityHours: number;
+  sillageRadiusMeters: number;
+  hourlyCurve: Array<{
+    hour: number;
+    topLiftIntensity: number;
+    anchorIntensity: number;
+    totalProjection: number;
+  }>;
+}`;
+
 

@@ -3,14 +3,18 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   Activity,
-  AlertTriangle,
   ArrowUpRight,
+  CheckCircle2,
   Clock,
+  Code2,
+  Crown,
   Droplets,
   Flame,
   Minus,
   Plus,
   Search,
+  ShieldAlert,
+  Sliders,
   Sparkles,
   Sun,
   Target,
@@ -19,6 +23,8 @@ import {
 } from 'lucide-react';
 import {
   Fragrance,
+  FragranceStatus,
+  OlfactoryVectors,
   SkinChemistryProfile,
   SprayZoneAllocation,
 } from '../types/fragrance';
@@ -35,8 +41,13 @@ import {
 import {
   DEFAULT_SKIN_CHEMISTRY_PROFILE,
   DEFAULT_SPRAY_ZONE_ALLOCATION,
+  ROYAL_NICHE_PRESETS,
+  RoyalNichePreset,
+  SPRAY_ZONES_META,
   computeSkinChemistryCompatibility,
+  evaluateAdvancedFusionTelemetry,
   evaluateAnatomicalZoneSprays,
+  getBottleSkinScore,
 } from '../data/olfactoryEngineering';
 import {
   DualLayerStageController,
@@ -45,6 +56,7 @@ import {
 } from '../three/dualLayerStageBuilder';
 import { getNoteMeta } from '../utils/layeringEngine';
 import { ScentAtmosphereOverlay } from './ScentAtmosphereOverlay';
+import { LongevityDecayChartSVG } from './LongevityDecayChartSVG';
 import { MacerationVaultPanel } from './MacerationVaultPanel';
 import { ThermalZoneBodyMap3D } from './ThermalZoneBodyMap3D';
 import { SkinChemistryMatrixPanel } from './SkinChemistryMatrixPanel';
@@ -53,18 +65,26 @@ import { ScentToFitWardrobe } from './ScentToFitWardrobe';
 
 type CatalogFilterGroup = 'core_owned' | 'mykonos' | 'afnan' | 'wishlist' | 'all';
 type EngineeringModuleTab = 'bodymap' | 'maceration' | 'skin' | 'radar' | 'wardrobe';
+type StudioLightMode = 'cyan' | 'amber' | 'neutral';
 
 interface MiddleEastLayeringStudioProps {
   bottles: Fragrance[];
   firstSprayDates: Record<string, string>;
   purchaseDates?: Record<string, string>;
+  macerationDaysOverrides?: Record<string, number>;
   skinProfile?: SkinChemistryProfile;
+  zoneAllocation?: SprayZoneAllocation;
+  onChangeZoneAllocation?: (next: SprayZoneAllocation) => void;
   onSetFirstSprayDate: (bottleId: string, isoDate: string | null) => void;
   onSetPurchaseDate?: (bottleId: string, isoDate: string | null) => void;
+  onIncrementMacerationDays?: (bottleId: string, deltaDays: number) => void;
+  onCycleBottleStatus?: (bottleId: string) => void;
   onUpdateSkinProfile?: (next: SkinChemistryProfile) => void;
   onOpenBottleInLab: (bottleId: string) => void;
   onOpenHeritage?: () => void;
   onOpenTargets?: () => void;
+  onOpenSchemaView?: () => void;
+  onActivePairChange?: (baseId: string, topId: string) => void;
   externalPairRequest?: {
     baseId?: string;
     topId?: string;
@@ -77,16 +97,31 @@ interface MiddleEastLayeringStudioProps {
 }
 
 const TEMPORAL_MILESTONES = [
-  { hours: 0, label: '0h · Opening' },
-  { hours: 2.0, label: '2h · Hart' },
-  { hours: 6.0, label: '6h · Dry-Down' },
-  { hours: 10.5, label: '10h+ · Basis' },
+  { hours: 0, label: '0h' },
+  { hours: 2.0, label: '2h' },
+  { hours: 6.0, label: '6h' },
+  { hours: 10.5, label: '10h+' },
+];
+
+const DNA_VECTOR_AXES: Array<{
+  key: keyof OlfactoryVectors;
+  label: string;
+  barClass: string;
+}> = [
+  { key: 'freshGreen', label: 'Fresh / Green Fig', barClass: 'bg-emerald-400' },
+  { key: 'citrusAquatic', label: 'Citrus / Aquatic', barClass: 'bg-[#38BDF8]' },
+  { key: 'woodyEarthy', label: 'Woody / Vetiver', barClass: 'bg-teal-400' },
+  { key: 'spicyResinous', label: 'Spicy / Resinous', barClass: 'bg-amber-400' },
+  { key: 'sweetGourmand', label: 'Sweet / Gourmand', barClass: 'bg-orange-400' },
+  { key: 'leatherSmoky', label: 'Leather / Smoky', barClass: 'bg-purple-400' },
 ];
 
 const _pointerNdc = new THREE.Vector2();
 const _targetLightColor = new THREE.Color();
 const _warmKeyAmber = new THREE.Color(0xffcfa0);
 const _warmRimGold = new THREE.Color(0xf59e0b);
+const _cyanRim = new THREE.Color(0x38bdf8);
+const _neutralRim = new THREE.Color(0xd7e2ea);
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -103,17 +138,60 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function getBottleStatus(b: Fragrance): FragranceStatus {
+  if (b.status) return b.status;
+  return b.owned ? 'OWNED' : 'CATALOG';
+}
+
+function statusStyles(status: FragranceStatus): string {
+  switch (status) {
+    case 'OWNED':
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+    case 'TESTED_WIN':
+      return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35';
+    case 'WISHLIST':
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+    default:
+      return 'bg-white/[0.05] text-[#9FB2C9] border-white/15';
+  }
+}
+
+function buildAllocationFromCounts(anchorSprays: number, topLiftSprays: number): SprayZoneAllocation {
+  const safeBase = Math.max(0, Math.min(4, anchorSprays));
+  const safeTop = Math.max(0, Math.min(6, topLiftSprays));
+  const collarLTop = safeTop >= 1 ? 1 : 0;
+  const collarRTop = safeTop >= 2 ? 1 : 0;
+  const neckLTop = Math.min(4, Math.max(0, safeTop - 2));
+  return {
+    chest: { baseSprays: safeBase, topSprays: 0 },
+    collarbone_l: { baseSprays: 0, topSprays: collarLTop },
+    collarbone_r: { baseSprays: 0, topSprays: collarRTop },
+    neck_l: { baseSprays: 0, topSprays: neckLTop },
+    neck_r: { baseSprays: 0, topSprays: 0 },
+    nape: { baseSprays: 0, topSprays: 0 },
+    wrist_l: { baseSprays: 0, topSprays: 0 },
+    wrist_r: { baseSprays: 0, topSprays: 0 },
+  };
+}
+
 export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> = ({
   bottles,
   firstSprayDates,
   purchaseDates = {},
+  macerationDaysOverrides = {},
   skinProfile: externalSkinProfile,
+  zoneAllocation: externalZoneAllocation,
+  onChangeZoneAllocation,
   onSetFirstSprayDate,
   onSetPurchaseDate,
+  onIncrementMacerationDays,
+  onCycleBottleStatus,
   onUpdateSkinProfile,
   onOpenBottleInLab,
   onOpenHeritage,
   onOpenTargets,
+  onOpenSchemaView,
+  onActivePairChange,
   externalPairRequest,
   onNotify,
 }) => {
@@ -134,21 +212,53 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
     }
   };
 
-  const [zoneAllocation, setZoneAllocation] = useState<SprayZoneAllocation>(
+  const [localZoneAllocation, setLocalZoneAllocation] = useState<SprayZoneAllocation>(
     DEFAULT_SPRAY_ZONE_ALLOCATION
   );
+  const zoneAllocation = externalZoneAllocation ?? localZoneAllocation;
+  const setZoneAllocation = (next: SprayZoneAllocation) => {
+    if (onChangeZoneAllocation) {
+      onChangeZoneAllocation(next);
+    } else {
+      setLocalZoneAllocation(next);
+    }
+  };
 
-  const [selectedBaseId, setSelectedBaseId] = useState<string>('fa-liquid-brun');
-  const [selectedTopId, setSelectedTopId] = useState<string>('alhambra-jean-lowe-azure');
-  const [baseSprays, setBaseSprays] = useState<number>(2);
-  const [topSprays, setTopSprays] = useState<number>(3);
+  const [selectedBaseId, setSelectedBaseId] = useState<string>('afnan-rare-carbon');
+  const [selectedTopId, setSelectedTopId] = useState<string>('jpg-paradise-garden');
+  const [activePresetId, setActivePresetId] = useState<string>('crivelli-friction');
   const [timeHours, setTimeHours] = useState<number>(2.0);
   const [environment, setEnvironment] = useState<AmbientEnvironmentKey>('winter_night');
+  const [studioLightMode, setStudioLightMode] = useState<StudioLightMode>('cyan');
   const [ambientTempC, setAmbientTempC] = useState<number>(5);
   const [hoveredRole, setHoveredRole] = useState<'base' | 'top' | null>(null);
   const [scentAtmosphereEnabled, setScentAtmosphereEnabled] = useState<boolean>(true);
   const [stageViewMode, setStageViewMode] = useState<DualStageViewMode>('dual');
   const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
+
+  const selectableBottles = useMemo(
+    () => bottles.filter((b) => !b.isPartnerOnly),
+    [bottles]
+  );
+
+  // Sync spray counts directly with 8-zone allocation so all charts and guards agree
+  const { baseSprays, topSprays } = useMemo(() => {
+    let b = 0;
+    let t = 0;
+    for (const z of SPRAY_ZONES_META) {
+      const entry = zoneAllocation[z.id] || { baseSprays: 0, topSprays: 0 };
+      b += entry.baseSprays;
+      t += entry.topSprays;
+    }
+    return {
+      baseSprays: Math.max(1, b),
+      topSprays: Math.max(1, t),
+    };
+  }, [zoneAllocation]);
+
+  const setSyncedSprays = (nextBase: number, nextTop: number) => {
+    setZoneAllocation(buildAllocationFromCounts(nextBase, nextTop));
+  };
 
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
@@ -158,8 +268,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
       ...ROTATION_CLASSICS_PROFILES.map((p) => p.id),
     ]);
 
-    return bottles.filter((b) => {
-      if (b.isPartnerOnly) return false;
+    return selectableBottles.filter((b) => {
       if (catalogGroup === 'core_owned' && !b.owned && !coreIds.has(b.id)) return false;
       if (catalogGroup === 'mykonos' && !b.house.toLowerCase().includes('mykonos')) return false;
       if (catalogGroup === 'afnan' && !b.house.toLowerCase().includes('afnan')) return false;
@@ -171,7 +280,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
       }
       return true;
     });
-  }, [bottles, catalogGroup, catalogSearch]);
+  }, [selectableBottles, catalogGroup, catalogSearch]);
 
   const baseOptions = useMemo(() => {
     const candidates = filteredCatalog.filter((b) => {
@@ -182,17 +291,17 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
     });
 
     const list = candidates.length > 0 ? candidates : filteredCatalog.slice(0, 12);
-    const activeExact = bottles.find((b) => b.id === selectedBaseId);
+    const activeExact = selectableBottles.find((b) => b.id === selectedBaseId);
     const withActive =
       activeExact && !list.some((b) => b.id === activeExact.id)
         ? [activeExact, ...list]
         : list;
 
-    return withActive.slice(0, 16).map((fragrance) => ({
+    return withActive.slice(0, 18).map((fragrance) => ({
       fragrance,
       profile: getProfileForBottle(fragrance, 'base_anchor'),
     }));
-  }, [filteredCatalog, bottles, selectedBaseId, catalogGroup]);
+  }, [filteredCatalog, selectableBottles, selectedBaseId, catalogGroup]);
 
   const topOptions = useMemo(() => {
     const candidates = filteredCatalog.filter((b) => {
@@ -203,59 +312,82 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
     });
 
     const list = candidates.length > 0 ? candidates : filteredCatalog.slice(0, 12);
-    const activeExact = bottles.find((b) => b.id === selectedTopId);
+    const activeExact = selectableBottles.find((b) => b.id === selectedTopId);
     const withActive =
       activeExact && !list.some((b) => b.id === activeExact.id)
         ? [activeExact, ...list]
         : list;
 
-    return withActive.slice(0, 16).map((fragrance) => ({
+    return withActive.slice(0, 18).map((fragrance) => ({
       fragrance,
       profile: getProfileForBottle(fragrance, 'top_lift'),
     }));
-  }, [filteredCatalog, bottles, selectedTopId, catalogGroup]);
+  }, [filteredCatalog, selectableBottles, selectedTopId, catalogGroup]);
 
   const handleEnvironmentChange = (nextEnv: AmbientEnvironmentKey) => {
     setEnvironment(nextEnv);
     setAmbientTempC(nextEnv === 'morning' ? 16 : nextEnv === 'golden' ? 10 : 4);
+    if (nextEnv === 'golden') setStudioLightMode('amber');
+    else if (nextEnv === 'winter_night') setStudioLightMode('cyan');
+    else setStudioLightMode('neutral');
   };
 
   useEffect(() => {
     if (!externalPairRequest) return;
     if (externalPairRequest.baseId) {
       setSelectedBaseId(externalPairRequest.baseId);
-      const frag = bottles.find((b) => b.id === externalPairRequest.baseId);
-      const prof = frag ? getProfileForBottle(frag, 'base_anchor') : null;
-      setBaseSprays(externalPairRequest.baseSprays ?? prof?.defaultSprays ?? 2);
     }
     if (externalPairRequest.topId) {
       setSelectedTopId(externalPairRequest.topId);
-      const frag = bottles.find((b) => b.id === externalPairRequest.topId);
-      const prof = frag ? getProfileForBottle(frag, 'top_lift') : null;
-      setTopSprays(externalPairRequest.topSprays ?? prof?.defaultSprays ?? 3);
+    }
+    if (
+      typeof externalPairRequest.baseSprays === 'number' ||
+      typeof externalPairRequest.topSprays === 'number'
+    ) {
+      setZoneAllocation(
+        buildAllocationFromCounts(
+          externalPairRequest.baseSprays ?? baseSprays,
+          externalPairRequest.topSprays ?? topSprays
+        )
+      );
     }
     if (externalPairRequest.baseId || externalPairRequest.topId) {
       setCatalogGroup('all');
+      setActivePresetId('custom');
     }
-  }, [externalPairRequest, bottles]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalPairRequest]);
 
   const activeBase = useMemo(() => {
-    const found = bottles.find((b) => b.id === selectedBaseId) || baseOptions[0]?.fragrance;
+    const found =
+      selectableBottles.find((b) => b.id === selectedBaseId) ||
+      baseOptions[0]?.fragrance ||
+      selectableBottles[0];
     if (!found) return null;
     return {
       fragrance: found,
       profile: getProfileForBottle(found, 'base_anchor'),
     };
-  }, [bottles, baseOptions, selectedBaseId]);
+  }, [selectableBottles, baseOptions, selectedBaseId]);
 
   const activeTop = useMemo(() => {
-    const found = bottles.find((b) => b.id === selectedTopId) || topOptions[0]?.fragrance;
+    const found =
+      selectableBottles.find((b) => b.id === selectedTopId) ||
+      topOptions[0]?.fragrance ||
+      selectableBottles[1] ||
+      selectableBottles[0];
     if (!found) return null;
     return {
       fragrance: found,
       profile: getProfileForBottle(found, 'top_lift'),
     };
-  }, [bottles, topOptions, selectedTopId]);
+  }, [selectableBottles, topOptions, selectedTopId]);
+
+  useEffect(() => {
+    if (activeBase && activeTop) {
+      onActivePairChange?.(activeBase.fragrance.id, activeTop.fragrance.id);
+    }
+  }, [activeBase, activeTop, onActivePairChange]);
 
   const envSpec = useMemo(() => getAmbientEnvironment(environment), [environment]);
 
@@ -272,6 +404,16 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
       environment
     );
   }, [activeBase, activeTop, baseSprays, topSprays, timeHours, environment]);
+
+  const telemetry = useMemo(() => {
+    if (!activeBase || !activeTop) return null;
+    return evaluateAdvancedFusionTelemetry(
+      activeBase.fragrance,
+      activeTop.fragrance,
+      zoneAllocation,
+      macerationDaysOverrides
+    );
+  }, [activeBase, activeTop, zoneAllocation, macerationDaysOverrides]);
 
   const skinCompat = useMemo(() => {
     if (!activeBase || !activeTop) return null;
@@ -306,6 +448,8 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
   topSpraysRef.current = topSprays;
   const envKeyRef = useRef<AmbientEnvironmentKey>(environment);
   envKeyRef.current = environment;
+  const studioLightRef = useRef<StudioLightMode>(studioLightMode);
+  studioLightRef.current = studioLightMode;
   const lightingWarmthRef = useRef<number>(synergy?.lightingWarmth ?? 0.4);
   lightingWarmthRef.current = synergy?.lightingWarmth ?? 0.4;
   const activeBaseFragRef = useRef<Fragrance | null>(activeBase?.fragrance || null);
@@ -502,6 +646,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
 
       const envTargetSpec = getAmbientEnvironment(envKeyRef.current);
       const warmthFactor = lightingWarmthRef.current;
+      const lightMode = studioLightRef.current;
       const alpha = 1 - Math.exp(-6.5 * delta);
       renderer.toneMappingExposure = THREE.MathUtils.lerp(
         renderer.toneMappingExposure,
@@ -524,7 +669,13 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
         alpha
       );
 
-      _targetLightColor.setHex(envTargetSpec.rimColor).lerp(_warmRimGold, warmthFactor * 0.55);
+      const rimTint =
+        lightMode === 'cyan'
+          ? _cyanRim
+          : lightMode === 'amber'
+          ? _warmRimGold
+          : _neutralRim;
+      _targetLightColor.setHex(envTargetSpec.rimColor).lerp(rimTint, 0.65);
       rimLight.color.lerp(_targetLightColor, alpha);
       rimLight.intensity = THREE.MathUtils.lerp(
         rimLight.intensity,
@@ -582,30 +733,42 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
 
   const handleSelectBase = (id: string) => {
     setSelectedBaseId(id);
-    const frag = bottles.find((b) => b.id === id);
+    setActivePresetId('custom');
+    const frag = selectableBottles.find((b) => b.id === id);
     if (frag) {
       const prof = getProfileForBottle(frag, 'base_anchor');
-      setBaseSprays(prof.defaultSprays);
+      setSyncedSprays(prof.defaultSprays, topSprays);
       onNotify?.(`Base Anchor gekozen: ${frag.house} ${frag.name}`);
     }
   };
 
   const handleSelectTop = (id: string) => {
     setSelectedTopId(id);
-    const frag = bottles.find((b) => b.id === id);
+    setActivePresetId('custom');
+    const frag = selectableBottles.find((b) => b.id === id);
     if (frag) {
       const prof = getProfileForBottle(frag, 'top_lift');
-      setTopSprays(prof.defaultSprays);
+      setSyncedSprays(baseSprays, prof.defaultSprays);
       onNotify?.(`Top-Lift gekozen: ${frag.house} ${frag.name}`);
     }
   };
 
-  if (!activeBase || !activeTop || !synergy || !skinCompat || !zoneEval) {
+  const applyNichePreset = (preset: RoyalNichePreset) => {
+    setActivePresetId(preset.id);
+    setSelectedBaseId(preset.anchorId);
+    setSelectedTopId(preset.topLiftId);
+    setZoneAllocation(buildAllocationFromCounts(preset.anchorSprays, preset.topLiftSprays));
+    onNotify?.(`Style Target Preset geladen: ${preset.house} (${preset.anchorSprays}:${preset.topLiftSprays})`);
+  };
+
+  if (!activeBase || !activeTop || !synergy || !telemetry || !skinCompat || !zoneEval) {
     return null;
   }
 
   const baseColor = activeBase.fragrance.tint || '#D4AF37';
   const topColor = activeTop.fragrance.tint || '#38BDF8';
+  const baseStatus = getBottleStatus(activeBase.fragrance);
+  const topStatus = getBottleStatus(activeTop.fragrance);
 
   return (
     <div
@@ -619,7 +782,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
             : 'radial-gradient(circle at 50% 18%, #0D1322 0%, #080C16 64%, #050811 100%)',
       }}
     >
-      <div className="max-w-[1540px] mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col gap-7">
+      <div className="max-w-[1540px] mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col gap-6">
         {/* 1. Calm Studio Header + Ambient Lighting & Quick Links */}
         <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-white/10">
           <div>
@@ -631,12 +794,12 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
               Olfactory Contrast &amp; Layering Engine
             </h1>
             <p className="text-xs sm:text-sm text-[#9FB2C9] max-w-2xl mt-1.5">
-              Combineer een geconcentreerde <strong className="text-[#F4D97C] font-medium">Base Anchor</strong> met een snijdende <strong className="text-[#BAE6FD] font-medium">Top-Lift</strong>. Stuur spray-verhouding, 12-uurs verdamping, huidchemie en zone-projectie in realtime bij.
+              Combineer een geconcentreerde <strong className="text-[#F4D97C] font-medium">Base Anchor</strong> met een snijdende <strong className="text-[#BAE6FD] font-medium">Top-Lift</strong>. Stuur spray-verhouding, 14-uurs verdampingsmodel, 6-assige geur-DNA, huidchemie en zone-projectie in realtime bij.
             </p>
           </div>
 
           <div className="flex flex-col items-start lg:items-end gap-2 shrink-0">
-            <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9FB2C9]/75">
+            <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9FB2C9]/75 tabular-nums">
               {envSpec.tempHint} · Studio Warmte {Math.round(synergy.lightingWarmth * 100)}%
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -688,7 +851,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                   className="px-3 py-1.5 rounded-lg optical-well text-xs font-medium text-[#D4AF37] hover:text-white transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Target className="w-3.5 h-3.5" />
-                  <span>Niche Style Targets</span>
+                  <span>Style Targets</span>
                 </button>
               )}
 
@@ -706,373 +869,591 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
           </div>
         </header>
 
-        {/* 2. Center 3D Stage + Side Telemetry Dashboard (12-column Core Viewport) */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* Left 8 cols: Interactive 3D Dual Stage */}
-          <div className="lg:col-span-8 optical-instrument rounded-3xl overflow-hidden flex flex-col justify-between relative">
-            <div className="relative h-[400px] sm:h-[460px] w-full overflow-hidden">
-              {/* Behind-bottle Dual Scent Aura Pools (z-0) */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500"
-              >
-                <div
-                  className="absolute left-[24%] top-[44%] w-[260px] h-[260px] rounded-full transition-all duration-700"
-                  style={{
-                    background: `radial-gradient(circle, ${baseColor}42 0%, transparent 70%)`,
-                    filter: 'blur(34px)',
-                    transform: `translate(-50%, -50%) scale(${0.85 + (synergy.baseIntensityPct / 100) * 0.4})`,
-                  }}
-                />
-                <div
-                  className="absolute right-[24%] top-[42%] w-[250px] h-[250px] rounded-full transition-all duration-700"
-                  style={{
-                    background: `radial-gradient(circle, ${topColor}42 0%, transparent 70%)`,
-                    filter: 'blur(34px)',
-                    transform: `translate(50%, -50%) scale(${0.85 + (synergy.topIntensityPct / 100) * 0.4})`,
-                  }}
-                />
+        {/* 2. Royal Niche Style Target Presets Bar */}
+        <section className="optical-instrument rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#D7E2EA]">
+                Royal Niche Style Target Presets (Emulation Engine)
+              </span>
+            </div>
+            <span className="text-[11px] font-mono text-[#9FB2C9]/75 hidden sm:inline">
+              Klik een preset om Anchor + Top-Lift verhouding direct te laden
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {ROYAL_NICHE_PRESETS.map((preset) => {
+              const isSelected = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyNichePreset(preset)}
+                  className={`text-left p-3 rounded-xl border transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-white/[0.08] border-[#38BDF8]/65 shadow-md'
+                      : 'optical-well border-white/8 hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-xs font-semibold text-white truncate">
+                      {preset.house}
+                    </span>
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: preset.accent }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#9FB2C9] line-clamp-2 leading-snug">
+                    {preset.subtitle}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 3. 3-Column Precision Studio Workbench */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT PANEL (4 cols): Anchor & Top-Lift Selectors + Cloying Guard */}
+          <div className="lg:col-span-4 space-y-4">
+            {/* 1. Base-Heavy Anchor Card */}
+            <div className="optical-instrument rounded-2xl p-4 border border-amber-500/25">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>1. Base-Heavy Anchor</span>
+                </span>
+                <span className="text-[11px] font-mono text-[#9FB2C9]">
+                  {activeBase.fragrance.concentration}
+                </span>
               </div>
 
-              {/* Dynamic Background Scent-Note Mist Behind Bottles */}
-              <ScentAtmosphereOverlay
-                bottle={activeBase.fragrance}
-                partnerBottle={activeTop.fragrance}
-                enabled={scentAtmosphereEnabled}
-                layout="dual"
-                originY={0.56}
-                intensity={0.75 + (synergy.fusionSynergyPct / 100) * 0.4}
-                burstKey={`${activeBase.fragrance.id}_${activeTop.fragrance.id}`}
-                className="z-[2]"
-              />
+              <select
+                value={activeBase.fragrance.id}
+                aria-label="Selecteer Base-Heavy Anchor"
+                onChange={(e) => handleSelectBase(e.target.value)}
+                className="w-full bg-[#050811] border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-400"
+              >
+                {selectableBottles.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.house} — {f.name} ({f.concentration})
+                  </option>
+                ))}
+              </select>
 
-              {/* WebGL Canvas */}
-              {!webglUnavailable ? (
-                <div ref={mountRef} className="relative z-10 w-full h-full" />
-              ) : (
-                <div className="relative z-10 w-full h-full flex items-center justify-around px-8">
-                  <div className="text-center">
-                    <div className="text-xs font-mono uppercase tracking-widest text-[#f4d97c]">
-                      Base Anchor
-                    </div>
-                    <div className="text-xl font-semibold text-white mt-1">
-                      {activeBase.fragrance.name}
-                    </div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-xs font-mono uppercase tracking-widest text-[#bae6fd]">
-                      Top-Lift
-                    </div>
-                    <div className="text-xl font-semibold text-white mt-1">
-                      {activeTop.fragrance.name}
-                    </div>
-                  </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onCycleBottleStatus?.(activeBase.fragrance.id)}
+                  title="Klik om status te wisselen"
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono border cursor-pointer transition ${statusStyles(
+                    baseStatus
+                  )}`}
+                >
+                  {baseStatus.replace('_', ' ')}
+                </button>
+                <span className="font-mono text-[#9FB2C9] tabular-nums">
+                  Skin Score:{' '}
+                  <strong className="text-white">
+                    {getBottleSkinScore(activeBase.fragrance).toFixed(1)}/10
+                  </strong>
+                </span>
+              </div>
+
+              {activeBase.fragrance.inspiredBy && (
+                <div className="mt-2.5 text-[11px] text-[#9FB2C9] bg-[#050811]/80 px-2.5 py-1.5 rounded-lg border border-white/10 truncate">
+                  DNA → <span className="text-white">{activeBase.fragrance.inspiredBy}</span>
                 </div>
               )}
 
-              {/* Solid-backed header bar inside stage (no backdrop-filter over canvas) */}
-              <div className="absolute top-3.5 inset-x-4 sm:inset-x-6 z-20 flex items-start justify-between gap-3 pointer-events-none">
-                <div className="bg-[#080C16]/85 border border-white/10 rounded-xl px-3 py-1.5">
-                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#f4d97c]">
-                    Base · {activeBase.fragrance.concentration}
-                  </span>
-                  <div className="text-xs sm:text-sm font-semibold text-white">
-                    {activeBase.fragrance.house} {activeBase.fragrance.name}
-                  </div>
-                </div>
-
-                <div className="pointer-events-auto hidden sm:inline-flex items-center p-0.5 rounded-lg bg-[#080C16]/90 border border-white/15">
-                  {(
-                    [
-                      { key: 'dual', label: 'Dual 3D' },
-                      { key: 'solo_base', label: 'Base' },
-                      { key: 'solo_top', label: 'Lift' },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => setStageViewMode(item.key)}
-                      className={`px-2.5 py-1 rounded-md text-[10px] font-mono uppercase tracking-wider transition cursor-pointer ${
-                        stageViewMode === item.key
-                          ? 'bg-white text-[#080C16] font-semibold'
-                          : 'text-[#cfd8e3]/75 hover:text-white'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="text-right bg-[#080C16]/85 border border-white/10 rounded-xl px-3 py-1.5">
-                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#bae6fd]">
-                    Top-Lift · {activeTop.fragrance.concentration}
-                  </span>
-                  <div className="text-xs sm:text-sm font-semibold text-white">
-                    {activeTop.fragrance.house} {activeTop.fragrance.name}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Stage Ratio Stepper + 12h Quick Wear Slider */}
-            <div className="border-t border-white/10 px-4 sm:px-6 py-3.5 bg-[#080C16]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-mono uppercase text-[#f4d97c]">Base</span>
-                  <div className="inline-flex items-center optical-well rounded-lg p-0.5">
-                    <button
-                      type="button"
-                      aria-label="Minder basis sprays"
-                      onClick={() => setBaseSprays((v) => Math.max(1, v - 1))}
-                      className="w-6 h-6 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-6 text-center font-mono text-xs font-semibold text-white tabular-nums">
-                      {baseSprays}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Meer basis sprays"
-                      onClick={() => setBaseSprays((v) => Math.min(4, v + 1))}
-                      className="w-6 h-6 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-
-                <span className="text-white/35 font-mono text-xs">+</span>
-
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-mono uppercase text-[#bae6fd]">Lift</span>
-                  <div className="inline-flex items-center optical-well rounded-lg p-0.5">
-                    <button
-                      type="button"
-                      aria-label="Minder top-lift sprays"
-                      onClick={() => setTopSprays((v) => Math.max(1, v - 1))}
-                      className="w-6 h-6 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-6 text-center font-mono text-xs font-semibold text-white tabular-nums">
-                      {topSprays}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Meer top-lift sprays"
-                      onClick={() => setTopSprays((v) => Math.min(5, v + 1))}
-                      className="w-6 h-6 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex-1 flex items-center gap-3 max-w-md">
-                <Clock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                <input
-                  type="range"
-                  min={0}
-                  max={12}
-                  step={0.5}
-                  value={timeHours}
-                  aria-label="Tijd na aanbrengen in uren (0 tot 12 uur)"
-                  onChange={(e) => setTimeHours(Number(e.target.value))}
-                  className="optical-range flex-1"
-                />
-                <span className="text-xs font-mono text-white font-semibold tabular-nums shrink-0">
-                  {timeHours.toFixed(1)}h / 12h
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenBottleInLab(activeBase.fragrance.id)}
-                  className="px-2.5 py-1.5 rounded-lg optical-well text-[11px] font-mono text-[#f4d97c] hover:text-white transition cursor-pointer"
-                >
-                  Base 3D
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenBottleInLab(activeTop.fragrance.id)}
-                  className="px-2.5 py-1.5 rounded-lg optical-well text-[11px] font-mono text-[#BAE6FD] hover:text-white transition cursor-pointer"
-                >
-                  Lift 3D
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Right 4 cols: Real-Time Side Telemetry Dashboard */}
-          <aside className="lg:col-span-4 optical-instrument rounded-3xl p-5 flex flex-col justify-between gap-4">
-            <div className="pb-3 border-b border-white/10 flex items-center justify-between gap-2">
-              <div>
-                <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#BAE6FD]">
-                  4D Olfactory Telemetry
-                </span>
-                <h2 className="text-base font-semibold text-white mt-0.5">
-                  Realtime Laag-Analyse
-                </h2>
-              </div>
-              <span className="text-xs font-mono text-[#D4AF37] tabular-nums">
-                Fusie {synergy.fusionSynergyPct}%
-              </span>
-            </div>
-
-            <div className="space-y-3 flex-1">
-              {/* 1. Projection Radius */}
-              <div className="optical-well rounded-xl p-3">
-                <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-                  <span className="text-[#9FB2C9]">Projection Radius</span>
-                  <span className="text-white font-semibold tabular-nums">
-                    {synergy.sillageRadiusMeters.toFixed(2)}m · {synergy.sillageLabel}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#D4AF37] transition-all duration-300"
-                    style={{
-                      width: `${Math.min(100, (synergy.sillageRadiusMeters / 2.6) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono text-[#9FB2C9]/75">
-                  <span>{zoneEval.activeZonesCount} actieve zones ({zoneEval.totalSprays} sprays)</span>
-                  <span className={zoneEval.cloyingRiskLevel === 'Hoog' ? 'text-amber-300' : ''}>
-                    Cloying: {zoneEval.cloyingRiskLevel}
-                  </span>
-                </div>
-              </div>
-
-              {/* 2. Longevity Curve */}
-              <div className="optical-well rounded-xl p-3 space-y-2">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-[#9FB2C9]">Longevity Curve ({timeHours.toFixed(1)}u)</span>
-                  <span className="text-white font-semibold tabular-nums">
-                    ~{skinCompat.expectedTotalHours}h op huid
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
-                  <div>
-                    <div className="flex justify-between text-[#BAE6FD] mb-1">
-                      <span>Top-Lift</span>
-                      <span className="tabular-nums">{synergy.topIntensityPct}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#38BDF8]"
-                        style={{ width: `${synergy.topIntensityPct}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[#F4D97C] mb-1">
-                      <span>Base Anchor</span>
-                      <span className="tabular-nums">{synergy.baseIntensityPct}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#D4AF37]"
-                        style={{ width: `${synergy.baseIntensityPct}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Contrast Tension Score & Contrast Rule Guard */}
-              <div className="optical-well rounded-xl p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-[#9FB2C9]">Contrast Tension Score</span>
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                {activeBase.fragrance.notes.slice(0, 5).map((n) => (
                   <span
-                    className={`font-semibold tabular-nums ${
-                      synergy.contrastVerdict === 'Zoet-op-Zoet Risico'
-                        ? 'text-amber-300'
-                        : 'text-emerald-300'
-                    }`}
+                    key={n}
+                    className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-200 capitalize"
                   >
-                    {synergy.contrastBalancePct}% · {synergy.contrastVerdict}
+                    {n}
                   </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/8 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      synergy.contrastVerdict === 'Zoet-op-Zoet Risico'
-                        ? 'bg-amber-400'
-                        : 'bg-gradient-to-r from-[#D4AF37] to-[#34D399]'
-                    }`}
-                    style={{ width: `${synergy.contrastBalancePct}%` }}
-                  />
-                </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 2. Top-Lift Layer Card */}
+            <div className="optical-instrument rounded-2xl p-4 border border-emerald-500/25">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                  <Wind className="w-3.5 h-3.5" />
+                  <span>2. Top-Lift Layer</span>
+                </span>
+                <span className="text-[11px] font-mono text-[#9FB2C9]">
+                  {activeTop.fragrance.concentration}
+                </span>
               </div>
 
-              {/* 4. Concentration Weight */}
-              <div className="optical-well rounded-xl p-3 flex items-center justify-between text-xs font-mono">
-                <span className="text-[#9FB2C9]">Concentration Weight</span>
-                <span className="text-white tabular-nums">
+              <select
+                value={activeTop.fragrance.id}
+                aria-label="Selecteer Top-Lift Layer"
+                onChange={(e) => handleSelectTop(e.target.value)}
+                className="w-full bg-[#050811] border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-emerald-400"
+              >
+                {selectableBottles.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.house} — {f.name} ({f.concentration})
+                  </option>
+                ))}
+              </select>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onCycleBottleStatus?.(activeTop.fragrance.id)}
+                  title="Klik om status te wisselen"
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono border cursor-pointer transition ${statusStyles(
+                    topStatus
+                  )}`}
+                >
+                  {topStatus.replace('_', ' ')}
+                </button>
+                <span className="font-mono text-[#9FB2C9] tabular-nums">
+                  Skin Score:{' '}
+                  <strong className="text-emerald-300">
+                    {getBottleSkinScore(activeTop.fragrance).toFixed(1)}/10
+                  </strong>
+                </span>
+              </div>
+
+              {activeTop.fragrance.inspiredBy && (
+                <div className="mt-2.5 text-[11px] text-[#9FB2C9] bg-[#050811]/80 px-2.5 py-1.5 rounded-lg border border-white/10 truncate">
+                  DNA → <span className="text-white">{activeTop.fragrance.inspiredBy}</span>
+                </div>
+              )}
+
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                {activeTop.fragrance.notes.slice(0, 5).map((n) => (
+                  <span
+                    key={n}
+                    className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px] text-emerald-200 capitalize"
+                  >
+                    {n}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Cloying Guard + Skin Match + Concentration Weight */}
+            <div
+              className={`rounded-2xl p-4 border space-y-2.5 ${
+                telemetry.cloyingRisk === 'HIGH'
+                  ? 'bg-rose-950/30 border-rose-500/40'
+                  : telemetry.cloyingRisk === 'MODERATE'
+                  ? 'bg-amber-950/25 border-amber-500/35'
+                  : 'optical-instrument border-emerald-500/30'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono uppercase flex items-center gap-1.5 font-semibold text-white">
+                  {telemetry.cloyingRisk === 'LOW' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                  )}
+                  <span>Cloying Guard: {telemetry.cloyingRisk}</span>
+                </span>
+                <span className="text-xs font-mono text-[#38BDF8] tabular-nums">
+                  Skin Match {telemetry.skinChemistryMatch}%
+                </span>
+              </div>
+
+              <p className="text-xs text-[#cfd8e3] leading-relaxed">
+                {telemetry.cloyingMessage}
+              </p>
+
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-[#9FB2C9] tabular-nums">
+                <span>Concentration Weight</span>
+                <span className="text-white">
                   {activeBase.fragrance.concentration} ({activeBase.fragrance.concWeight}/4) +{' '}
                   {activeTop.fragrance.concentration} ({activeTop.fragrance.concWeight}/4)
                 </span>
               </div>
 
-              {/* 5. Skin-Chemistry Compatibility */}
               <button
                 type="button"
                 onClick={() => setActiveEngineeringTab('skin')}
-                className="w-full text-left optical-well rounded-xl p-3 border border-white/10 hover:border-[#D4AF37]/40 transition cursor-pointer"
+                className="w-full pt-1.5 flex items-center justify-between text-[11px] font-mono text-[#F4D97C] hover:text-white cursor-pointer transition"
               >
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-[#9FB2C9] flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>Skin-Chemistry Compat</span>
-                  </span>
-                  <span className="text-[#F4D97C] font-semibold tabular-nums">
-                    {skinCompat.compatibilityPct}% ({skinCompat.boostDeltaPct >= 0 ? '+' : ''}
-                    {skinCompat.boostDeltaPct}%)
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#9FB2C9]/85 mt-1 leading-snug line-clamp-2">
-                  {skinCompat.insight}
-                </p>
+                <span className="flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>Skin-Chemistry Compat ({skinCompat.compatibilityPct}%)</span>
+                </span>
+                <span>Kalibreer →</span>
               </button>
+            </div>
+          </div>
 
-              {/* Cloying / Contrast Rule Alert */}
-              {synergy.cloyingRiskAlert && (
-                <div className="rounded-xl p-3 bg-amber-950/35 border border-amber-400/35 text-[11px] text-amber-100 leading-relaxed flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                  <span>{synergy.cloyingRiskAlert}</span>
+          {/* CENTER PANEL (5 cols): Three.js 3D Dual Stage + 14-Hour Decay Curve */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="optical-instrument rounded-3xl overflow-hidden flex flex-col justify-between relative">
+              <div className="relative h-[340px] sm:h-[380px] w-full overflow-hidden">
+                {/* Behind-bottle Dual Scent Aura Pools (z-0) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500"
+                >
+                  <div
+                    className="absolute left-[24%] top-[44%] w-[240px] h-[240px] rounded-full transition-all duration-700"
+                    style={{
+                      background: `radial-gradient(circle, ${baseColor}42 0%, transparent 70%)`,
+                      filter: 'blur(34px)',
+                      transform: `translate(-50%, -50%) scale(${0.85 + (synergy.baseIntensityPct / 100) * 0.4})`,
+                    }}
+                  />
+                  <div
+                    className="absolute right-[24%] top-[42%] w-[230px] h-[230px] rounded-full transition-all duration-700"
+                    style={{
+                      background: `radial-gradient(circle, ${topColor}42 0%, transparent 70%)`,
+                      filter: 'blur(34px)',
+                      transform: `translate(50%, -50%) scale(${0.85 + (synergy.topIntensityPct / 100) * 0.4})`,
+                    }}
+                  />
                 </div>
+
+                {/* Dynamic Background Scent-Note Mist Behind Bottles */}
+                <ScentAtmosphereOverlay
+                  bottle={activeBase.fragrance}
+                  partnerBottle={activeTop.fragrance}
+                  enabled={scentAtmosphereEnabled}
+                  layout="dual"
+                  originY={0.56}
+                  intensity={0.75 + (synergy.fusionSynergyPct / 100) * 0.4}
+                  burstKey={`${activeBase.fragrance.id}_${activeTop.fragrance.id}`}
+                  className="z-[2]"
+                />
+
+                {/* WebGL Canvas */}
+                {!webglUnavailable ? (
+                  <div ref={mountRef} className="relative z-10 w-full h-full" />
+                ) : (
+                  <div className="relative z-10 w-full h-full flex items-center justify-around px-6">
+                    <div className="text-center">
+                      <div className="text-xs font-mono uppercase tracking-widest text-[#f4d97c]">
+                        Base Anchor
+                      </div>
+                      <div className="text-lg font-semibold text-white mt-1">
+                        {activeBase.fragrance.name}
+                      </div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-xs font-mono uppercase tracking-widest text-[#bae6fd]">
+                        Top-Lift
+                      </div>
+                      <div className="text-lg font-semibold text-white mt-1">
+                        {activeTop.fragrance.name}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Solid-backed top HUD strip (zero backdrop-blur over WebGL canvas) */}
+                <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+                  <div className="pointer-events-auto inline-flex items-center p-0.5 rounded-lg bg-[#080C16]/90 border border-white/15">
+                    {(
+                      [
+                        { key: 'dual', label: 'Dual 3D' },
+                        { key: 'solo_base', label: 'Base' },
+                        { key: 'solo_top', label: 'Lift' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setStageViewMode(item.key)}
+                        className={`px-2 py-1 rounded-md text-[10px] font-mono uppercase tracking-wider transition cursor-pointer ${
+                          stageViewMode === item.key
+                            ? 'bg-white text-[#080C16] font-semibold'
+                            : 'text-[#cfd8e3]/75 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="pointer-events-auto inline-flex items-center p-0.5 rounded-lg bg-[#080C16]/90 border border-white/15">
+                    {(
+                      [
+                        { key: 'cyan', label: 'Cyan' },
+                        { key: 'amber', label: 'Amber' },
+                        { key: 'neutral', label: 'Neutral' },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.key}
+                        type="button"
+                        onClick={() => setStudioLightMode(mode.key)}
+                        className={`px-2 py-1 rounded-md text-[10px] font-mono transition cursor-pointer ${
+                          studioLightMode === mode.key
+                            ? 'bg-[#38BDF8]/25 text-white font-semibold'
+                            : 'text-[#cfd8e3]/75 hover:text-white'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Stage Ratio Stepper + 12h Wear Slider */}
+              <div className="border-t border-white/10 px-4 py-3 bg-[#080C16]/90 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[10px] font-mono uppercase text-[#f4d97c]">Base</span>
+                      <div className="inline-flex items-center optical-well rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          aria-label="Minder basis sprays"
+                          onClick={() => setSyncedSprays(Math.max(1, baseSprays - 1), topSprays)}
+                          className="w-5 h-5 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-5 text-center font-mono text-xs font-semibold text-white tabular-nums">
+                          {baseSprays}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Meer basis sprays"
+                          onClick={() => setSyncedSprays(Math.min(4, baseSprays + 1), topSprays)}
+                          className="w-5 h-5 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <span className="text-white/35 font-mono text-xs">+</span>
+
+                    <div className="flex items-center gap-1">
+                      <span className="text-[10px] font-mono uppercase text-[#bae6fd]">Lift</span>
+                      <div className="inline-flex items-center optical-well rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          aria-label="Minder top-lift sprays"
+                          onClick={() => setSyncedSprays(baseSprays, Math.max(1, topSprays - 1))}
+                          className="w-5 h-5 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-5 text-center font-mono text-xs font-semibold text-white tabular-nums">
+                          {topSprays}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Meer top-lift sprays"
+                          onClick={() => setSyncedSprays(baseSprays, Math.min(6, topSprays + 1))}
+                          className="w-5 h-5 flex items-center justify-center text-[#cfd8e3] hover:text-white cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenBottleInLab(activeBase.fragrance.id)}
+                      className="px-2 py-1 rounded-md optical-well text-[10px] font-mono text-[#f4d97c] hover:text-white transition cursor-pointer"
+                    >
+                      Base 3D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenBottleInLab(activeTop.fragrance.id)}
+                      className="px-2 py-1 rounded-md optical-well text-[10px] font-mono text-[#BAE6FD] hover:text-white transition cursor-pointer"
+                    >
+                      Lift 3D
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Clock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <input
+                    type="range"
+                    min={0}
+                    max={12}
+                    step={0.5}
+                    value={timeHours}
+                    aria-label="Tijd na aanbrengen in uren (0 tot 12 uur)"
+                    onChange={(e) => setTimeHours(Number(e.target.value))}
+                    className="optical-range flex-1"
+                  />
+                  <span className="text-[11px] font-mono text-white font-semibold tabular-nums shrink-0">
+                    {timeHours.toFixed(1)}h / 12h
+                  </span>
+                </div>
+
+                {/* Bottom 3-Metric Telemetry Strip */}
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center">
+                  <div className="optical-well rounded-lg px-2 py-1.5">
+                    <div className="text-[9px] font-mono uppercase tracking-wider text-[#9FB2C9]">
+                      Tension Score
+                    </div>
+                    <div className="text-sm font-mono font-bold text-[#38BDF8] tabular-nums">
+                      {telemetry.tensionScore}%
+                    </div>
+                  </div>
+                  <div className="optical-well rounded-lg px-2 py-1.5">
+                    <div className="text-[9px] font-mono uppercase tracking-wider text-[#9FB2C9]">
+                      Longevity Est.
+                    </div>
+                    <div className="text-sm font-mono font-bold text-[#F4D97C] tabular-nums">
+                      {telemetry.estimatedLongevityHours}h
+                    </div>
+                  </div>
+                  <div className="optical-well rounded-lg px-2 py-1.5">
+                    <div className="text-[9px] font-mono uppercase tracking-wider text-[#9FB2C9]">
+                      Sillage Radius
+                    </div>
+                    <div className="text-sm font-mono font-bold text-emerald-300 tabular-nums">
+                      {telemetry.sillageRadiusMeters}m
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 14-Hour Olfactory Decay & Fusion Curve */}
+            <div className="optical-instrument rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="text-xs font-mono uppercase tracking-wider text-[#D7E2EA] flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <span>14-Hour Olfactory Decay &amp; Fusion Curve</span>
+                </span>
+                <span className="text-[11px] font-mono text-[#9FB2C9] tabular-nums">
+                  {telemetry.totalMlAtomized.toFixed(2)} ml total
+                </span>
+              </div>
+              <LongevityDecayChartSVG
+                hourlyCurve={telemetry.hourlyCurve}
+                activeHour={timeHours}
+              />
+            </div>
+          </div>
+
+          {/* RIGHT PANEL (3 cols): 6-Axis Scent DNA & Fusion Pyramid */}
+          <div className="lg:col-span-3 space-y-4">
+            {/* 6-Axis Scent DNA */}
+            <div className="optical-instrument rounded-2xl p-4">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-[#D7E2EA] mb-3.5 flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" />
+                <span>6-Axis Scent DNA</span>
+              </h2>
+
+              <div className="space-y-3">
+                {DNA_VECTOR_AXES.map((axis) => {
+                  const val = telemetry.combinedVectors[axis.key];
+                  return (
+                    <div key={axis.key}>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-[#cfd8e3]">{axis.label}</span>
+                        <span className="font-mono text-white tabular-nums">{val}/10</span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${axis.barClass}`}
+                          style={{ width: `${Math.min(100, val * 10)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Fusion Pyramid */}
+            <div className="optical-instrument rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-[#D7E2EA] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Fusion Pyramid</span>
+                </h2>
+                <span className="text-[10px] font-mono text-[#D4AF37] tabular-nums">
+                  Fusie {synergy.fusionSynergyPct}%
+                </span>
+              </div>
+
+              <div>
+                <div className="text-[10px] font-mono uppercase text-emerald-400 mb-1">
+                  0–3h Opening Lift
+                </div>
+                <p className="text-xs text-[#cfd8e3] leading-relaxed capitalize">
+                  {synergy.openingNotes.join(', ')}
+                </p>
+              </div>
+
+              <div className="border-t border-white/10 pt-2.5">
+                <div className="text-[10px] font-mono uppercase text-[#38BDF8] mb-1">
+                  3–7h Heart Bridge
+                </div>
+                <p className="text-xs text-[#cfd8e3] leading-relaxed capitalize">
+                  {synergy.bridgeNotes.join(', ')}
+                </p>
+              </div>
+
+              <div className="border-t border-white/10 pt-2.5">
+                <div className="text-[10px] font-mono uppercase text-amber-400 mb-1">
+                  7–14h Anchor Drydown
+                </div>
+                <p className="text-xs text-[#cfd8e3] leading-relaxed capitalize">
+                  {synergy.drydownNotes.join(', ')}
+                </p>
+              </div>
+
+              {/* Quick Temporal Milestone Buttons */}
+              <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-1">
+                {TEMPORAL_MILESTONES.map((m) => {
+                  const active = Math.abs(timeHours - m.hours) < 0.75;
+                  return (
+                    <button
+                      key={m.hours}
+                      type="button"
+                      onClick={() => setTimeHours(m.hours)}
+                      className={`flex-1 py-1 rounded-md text-[10px] font-mono transition cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#080C16] font-semibold'
+                          : 'bg-white/[0.04] text-[#cfd8e3]/75 hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {onOpenSchemaView && (
+                <button
+                  type="button"
+                  onClick={onOpenSchemaView}
+                  className="w-full pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-[#9FB2C9] hover:text-white transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Code2 className="w-3.5 h-3.5 text-[#38BDF8]" />
+                    <span>Schema &amp; Live JSON Export</span>
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
-
-            {/* Milestones footer */}
-            <div className="pt-2 border-t border-white/10 flex items-center gap-1 overflow-x-auto">
-              {TEMPORAL_MILESTONES.map((m) => {
-                const active = Math.abs(timeHours - m.hours) < 0.75;
-                return (
-                  <button
-                    key={m.hours}
-                    type="button"
-                    onClick={() => setTimeHours(m.hours)}
-                    className={`px-2 py-1 rounded-md text-[10px] font-mono whitespace-nowrap shrink-0 transition cursor-pointer ${
-                      active
-                        ? 'bg-white text-[#080C16] font-semibold'
-                        : 'bg-white/[0.04] text-[#cfd8e3]/75 hover:text-white'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
+          </div>
         </section>
 
-        {/* 3. Catalog Layer Selector (Core/Owned · Mykonos · Afnan · Wishlist · All) */}
+        {/* 4. Catalog Layer Selector (Core/Owned · Mykonos · Afnan · Wishlist · All) */}
         <section className="optical-instrument rounded-3xl p-5 sm:p-7">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-6 border-b border-white/10">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1125,7 +1506,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                     Warmte, Hars, Leer &amp; Projectie
                   </h3>
                 </div>
-                <span className="text-[11px] font-mono text-[#cfd8e3]/60">
+                <span className="text-[11px] font-mono text-[#cfd8e3]/60 tabular-nums">
                   {baseOptions.length} zichtbaar
                 </span>
               </div>
@@ -1134,6 +1515,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                 {baseOptions.map(({ profile, fragrance }) => {
                   const selected = fragrance.id === activeBase.fragrance.id;
                   const noteColor = fragrance.tint || '#D4AF37';
+                  const st = getBottleStatus(fragrance);
                   return (
                     <button
                       key={fragrance.id}
@@ -1177,9 +1559,17 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                         <span className={selected ? 'text-[#f4d97c] font-semibold' : 'text-[#cfd8e3]/55'}>
                           {selected ? 'Actieve Base' : `Base · ${profile.defaultSprays}×`}
                         </span>
-                        {fragrance.owned && (
-                          <span className="text-emerald-300">Eigen</span>
-                        )}
+                        <span
+                          className={
+                            st === 'TESTED_WIN'
+                              ? 'text-[#38BDF8]'
+                              : st === 'OWNED'
+                              ? 'text-emerald-300'
+                              : 'text-[#9FB2C9]/65'
+                          }
+                        >
+                          {st === 'TESTED_WIN' ? 'WIN' : st === 'OWNED' ? 'Eigen' : st}
+                        </span>
                       </div>
                     </button>
                   );
@@ -1198,7 +1588,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                     Citrus, Gember, Thee, Groen &amp; Contrast
                   </h3>
                 </div>
-                <span className="text-[11px] font-mono text-[#cfd8e3]/60">
+                <span className="text-[11px] font-mono text-[#cfd8e3]/60 tabular-nums">
                   {topOptions.length} zichtbaar
                 </span>
               </div>
@@ -1207,6 +1597,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                 {topOptions.map(({ profile, fragrance }) => {
                   const selected = fragrance.id === activeTop.fragrance.id;
                   const noteColor = fragrance.tint || '#38BDF8';
+                  const st = getBottleStatus(fragrance);
                   return (
                     <button
                       key={fragrance.id}
@@ -1250,9 +1641,17 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
                         <span className={selected ? 'text-[#bae6fd] font-semibold' : 'text-[#cfd8e3]/55'}>
                           {selected ? 'Actieve Lift' : `Lift · ${profile.defaultSprays}×`}
                         </span>
-                        {fragrance.owned && (
-                          <span className="text-emerald-300">Eigen</span>
-                        )}
+                        <span
+                          className={
+                            st === 'TESTED_WIN'
+                              ? 'text-[#38BDF8]'
+                              : st === 'OWNED'
+                              ? 'text-emerald-300'
+                              : 'text-[#9FB2C9]/65'
+                          }
+                        >
+                          {st === 'TESTED_WIN' ? 'WIN' : st === 'OWNED' ? 'Eigen' : st}
+                        </span>
                       </div>
                     </button>
                   );
@@ -1262,11 +1661,11 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
           </div>
         </section>
 
-        {/* 4. 3-Column Tactical Spray Placement | Olfactory Blend | Weather */}
+        {/* 5. 3-Column Tactical Spray Placement | Olfactory Blend | Weather */}
         <section className="optical-instrument rounded-3xl p-5 sm:p-7">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 lg:gap-0">
             <div className="lg:pr-7 relative lg:after:content-[''] lg:after:absolute lg:after:right-0 lg:after:top-[6%] lg:after:h-[88%] lg:after:w-px lg:after:bg-[linear-gradient(to_bottom,transparent,rgba(255,255,255,0.14)_15%,rgba(255,255,255,0.14)_85%,transparent)]">
-              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#f4d97c] mb-3">
+              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#f4d97c] mb-3 tabular-nums">
                 <Droplets className="w-3.5 h-3.5" />
                 <span>Spray Plaatsing · {baseSprays}:{topSprays}</span>
               </div>
@@ -1402,13 +1801,13 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
           </div>
         </section>
 
-        {/* 5. Calm Tabbed Olfactory Engineering Modules */}
+        {/* 6. Calm Tabbed Olfactory Engineering Modules */}
         <section className="optical-instrument rounded-3xl p-5 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-5 mb-6 border-b border-white/10">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { key: 'bodymap', label: 'Anatomical Spray Map' },
+                  { key: 'bodymap', label: '8-Zone Body Map' },
                   { key: 'maceration', label: 'Maceration & Batch Tracker' },
                   { key: 'skin', label: 'Skin-Chemistry Matrix' },
                   { key: 'radar', label: 'Niche DNA Radar' },
@@ -1445,8 +1844,7 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
               zoneAllocation={zoneAllocation}
               onChangeZoneAllocation={setZoneAllocation}
               onApplyRecommendedSprays={(recBase, recTop) => {
-                setBaseSprays(recBase);
-                setTopSprays(recTop);
+                setSyncedSprays(recBase, recTop);
               }}
             />
           )}
@@ -1457,8 +1855,10 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
               topBottle={activeTop.fragrance}
               firstSprayDates={firstSprayDates}
               purchaseDates={purchaseDates}
+              macerationDaysOverrides={macerationDaysOverrides}
               onSetFirstSprayDate={onSetFirstSprayDate}
               onSetPurchaseDate={onSetPurchaseDate}
+              onIncrementMacerationDays={onIncrementMacerationDays}
             />
           )}
 

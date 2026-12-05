@@ -65,12 +65,28 @@ export interface SensoryMoodboardTag {
   updatedAt: string;
 }
 
+export type FragranceStatus = 'OWNED' | 'TESTED_WIN' | 'WISHLIST' | 'CATALOG';
+
+export interface OlfactoryVectors {
+  freshGreen: number;
+  citrusAquatic: number;
+  woodyEarthy: number;
+  spicyResinous: number;
+  sweetGourmand: number;
+  leatherSmoky: number;
+}
+
+export type SprayZoneRegion = 'CORE' | 'UPPER' | 'PULSE';
+
 export type SprayZoneId =
   | 'chest'
-  | 'collarbone'
-  | 'neck_sides'
+  | 'collarbone_l'
+  | 'collarbone_r'
+  | 'neck_l'
+  | 'neck_r'
   | 'nape'
-  | 'wrists';
+  | 'wrist_l'
+  | 'wrist_r';
 
 export interface ZoneSprayCount {
   baseSprays: number;
@@ -110,6 +126,11 @@ export interface Fragrance {
   notes: string[];
   season: string | null;
   owned: boolean;
+  status?: FragranceStatus;
+  priceInfo?: string;
+  skinChemistryScore?: number;
+  macerationDays?: number;
+  vectors?: OlfactoryVectors;
   provenance: DataProvenance;
   sourceDataMissing: boolean;
   sourceLabel?: string;
