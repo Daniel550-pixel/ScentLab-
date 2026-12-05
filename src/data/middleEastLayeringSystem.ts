@@ -228,6 +228,45 @@ export const ROTATION_CLASSICS_PROFILES: CuratedLayeringProfile[] = [
     characterHighlight: 'Klassieke ambroxan-peper lift die moeiteloos aansluit op vanille- en koffiebases',
     isRotationClassic: true,
   },
+  {
+    id: 'jpg-paradise-garden',
+    role: 'top_lift',
+    roleLabel: 'Owned Signature · T3',
+    subtitle: 'Groene Vijg, Kokosnoot, Zeewater, Munt & Sandelhout',
+    defaultSprays: 3,
+    maxSafeSprays: 4,
+    longevityLabel: '8–10 uur (Hoge Huidchemie)',
+    projectionLabel: 'Groen, zilt & krachtig',
+    placementCore: 'Zijkanten hals en sleutelbeen; kan solo of als groene fig-lift bovenop lichte houtbases',
+    characterHighlight: 'Groene vijg en zeewater behouden uitzonderlijk hoge projectie op jouw huidtype',
+    isRotationClassic: true,
+  },
+  {
+    id: 'larive-aqua',
+    role: 'top_lift',
+    roleLabel: 'Owned Daily · T4',
+    subtitle: 'Citrus, Mariene Noten, Bergamot, Basilicum & Sandelhout',
+    defaultSprays: 3,
+    maxSafeSprays: 5,
+    longevityLabel: '4–5 uur',
+    projectionLabel: 'Luchtig & marien-fris',
+    placementCore: 'Hals en polsen om zware bases overdag direct af te koelen',
+    characterHighlight: 'Lichte aquatische citrus-spoeling die nul suiker toevoegt',
+    isRotationClassic: true,
+  },
+  {
+    id: 'matrix-base-7-jean-paul-gaultier-le-male-elixir',
+    role: 'base_anchor',
+    roleLabel: 'Owned Anchor · B3',
+    subtitle: 'Honing, Tabak, Vanille, Munt & Tonkaboon',
+    defaultSprays: 1,
+    maxSafeSprays: 3,
+    longevityLabel: '11–14 uur',
+    projectionLabel: 'Zeer rijk honing-tabak spoor',
+    placementCore: 'Borstbeen (1–2 sprays) zodat scherpe citrus of groene vetiver de honing kan optillen',
+    characterHighlight: 'Krachtige Elixir-basis die sterk profiteert van droge vetiver-, thee- of citroen-lifts',
+    isRotationClassic: true,
+  },
 ];
 
 export const ALL_LAYERING_PROFILES: CuratedLayeringProfile[] = [
@@ -235,6 +274,51 @@ export const ALL_LAYERING_PROFILES: CuratedLayeringProfile[] = [
   ...TOP_LIFT_PROFILES,
   ...ROTATION_CLASSICS_PROFILES,
 ];
+
+export function getProfileForBottle(
+  bottle: Fragrance,
+  role: LayeringRole
+): CuratedLayeringProfile {
+  const existing = ALL_LAYERING_PROFILES.find(
+    (p) => p.id === bottle.id && p.role === role
+  ) || ALL_LAYERING_PROFILES.find((p) => p.id === bottle.id);
+  if (existing) return existing;
+
+  const isExtrait = bottle.concentration.toLowerCase().includes('extrait') || bottle.concentration.toLowerCase().includes('elixir');
+  const notesText = bottle.notes.slice(0, 5).map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(', ');
+
+  if (role === 'base_anchor') {
+    return {
+      id: bottle.id,
+      role: 'base_anchor',
+      roleLabel: `${bottle.house} · Anchor`,
+      subtitle: notesText || `${bottle.concentration} Basisprofiel`,
+      defaultSprays: isExtrait ? 1 : 2,
+      maxSafeSprays: isExtrait ? 3 : 4,
+      longevityLabel: isExtrait ? '10–14 uur' : '7–10 uur',
+      projectionLabel: bottle.heaviness && bottle.heaviness >= 8 ? 'Diep & geconcentreerd' : 'Warm & gestructureerd',
+      placementCore: 'Borstbeen en onderkraag voor langzame, thermische basisverdamping',
+      characterHighlight: bottle.inspiredBy
+        ? `Geïnspireerd door ${bottle.inspiredBy}; vormt een stabiel fundament onder frisse lifts.`
+        : `Warmte-ankers uit ${bottle.house} als contrastlaag onder citrus, gember of thee.`,
+    };
+  }
+
+  return {
+    id: bottle.id,
+    role: 'top_lift',
+    roleLabel: `${bottle.house} · Top-Lift`,
+    subtitle: notesText || `${bottle.concentration} Top-Lift`,
+    defaultSprays: isExtrait ? 2 : 3,
+    maxSafeSprays: 5,
+    longevityLabel: isExtrait ? '7–9 uur' : '4–7 uur',
+    projectionLabel: 'Helder & opstijgend',
+    placementCore: 'Zijkanten hals, nek en schouderlijn voor directe luchtstroom-diffusie',
+    characterHighlight: bottle.inspiredBy
+      ? `Geïnspireerd door ${bottle.inspiredBy}; snijdt helder door zware bases.`
+      : `Frisse/aromatische contrastlaag die dichte harsen direct opent.`,
+  };
+}
 
 export interface ResolvedLayeringPair {
   baseFragrance: Fragrance;
@@ -249,6 +333,8 @@ export interface TemporalPhaseEvaluation {
   topIntensityPct: number;
   fusionSynergyPct: number;
   contrastBalancePct: number;
+  contrastVerdict: 'Hoog Contrast' | 'Gebalanceerd' | 'Zoet-op-Zoet Risico';
+  cloyingRiskAlert: string | null;
   sillageRadiusMeters: number;
   sillageLabel: string;
   lightingWarmth: number;
@@ -270,6 +356,9 @@ export interface TemporalPhaseEvaluation {
   environmentVerdict: string;
 }
 
+const SWEET_NOTES = ['vanille', 'praline', 'honing', 'karamel', 'toffee', 'dadels', 'tonkaboon', 'suiker', 'kers', 'bourbon vanille'];
+const FRESH_CUT_NOTES = ['bergamot', 'citroen', 'grapefruit', 'mandarijn', 'gember', 'zwarte thee', 'vetiver', 'eikenmos', 'groene vijg', 'kiwi', 'zeewater', 'munt', 'bloedsinaasappel', 'limoen', 'ambroxan', 'ambergris'];
+
 export function evaluateBaseTopLiftSynergy(
   base: Fragrance,
   top: Fragrance,
@@ -283,12 +372,11 @@ export function evaluateBaseTopLiftSynergy(
   const clampedHours = Math.max(0, Math.min(12, timeHours));
   const ratioBoostBase = (baseSprays - 2) * 7;
   const ratioBoostTop = (topSprays - 3) * 7;
-  const isExtrait = base.concentration.toLowerCase().includes('extrait');
+  const isExtrait = base.concentration.toLowerCase().includes('extrait') || base.concentration.toLowerCase().includes('elixir');
   const baseWeightFactor = base.heaviness !== null ? base.heaviness / 9 : 0.85;
   const topFreshnessFactor =
     top.temp === 'Fris' ? 1.0 : top.temp === 'Gebalanceerd' ? 0.9 : 0.82;
 
-  // 4D temporal curves (0h Opening -> 2h Heart -> 6h Warm Dry-Down -> 10h+ Skin Persistence)
   const rawTopCurve =
     clampedHours <= 1.5
       ? 96 - clampedHours * 7
@@ -318,15 +406,31 @@ export function evaluateBaseTopLiftSynergy(
     Math.min(100, (Math.min(topIntensityPct, baseIntensityPct) / 82) * 100)
   );
 
-  // Contrast / Balance Meter: 100% when fresh Top-Lift and warm Base Anchor are in dynamic equilibrium
+  // Contrast Rule Engine: enforce olfactory tension and guard against cloying sweet-on-sweet layering
+  const baseSweetCount = base.notes.filter((n) => SWEET_NOTES.some((s) => n.toLowerCase().includes(s))).length;
+  const topSweetCount = top.notes.filter((n) => SWEET_NOTES.some((s) => n.toLowerCase().includes(s))).length;
+  const topFreshCutCount = top.notes.filter((n) => FRESH_CUT_NOTES.some((f) => n.toLowerCase().includes(f))).length;
+  const sweetOnSweetPenalty = baseSweetCount >= 2 && topSweetCount >= 2 && topFreshCutCount === 0 ? 28 : 0;
+
   const intensityDelta = Math.abs(topIntensityPct - baseIntensityPct);
   const tempContrastBonus =
-    (base.temp === 'Warm' || base.temp === 'Donker') && top.temp === 'Fris' ? 10 : 0;
+    (base.temp === 'Warm' || base.temp === 'Donker') && top.temp === 'Fris' ? 12 : 0;
   const contrastBalancePct = Math.round(
-    Math.max(25, Math.min(100, 92 - intensityDelta * 0.65 + tempContrastBonus))
+    Math.max(18, Math.min(100, 90 - intensityDelta * 0.6 + tempContrastBonus - sweetOnSweetPenalty))
   );
 
-  // Modeled Projection / Sillage Radius in meters (0.4m close skin -> 2.5m bold opening)
+  const contrastVerdict: TemporalPhaseEvaluation['contrastVerdict'] =
+    sweetOnSweetPenalty > 0 || (base.temp === 'Warm' && top.temp === 'Warm' && topFreshCutCount < 2)
+      ? 'Zoet-op-Zoet Risico'
+      : contrastBalancePct >= 78
+      ? 'Hoog Contrast'
+      : 'Gebalanceerd';
+
+  const cloyingRiskAlert =
+    contrastVerdict === 'Zoet-op-Zoet Risico'
+      ? `Zoet-op-zoet waarschuwing: ${base.name} en ${top.name} bevatten beide veel zoete/gourmand noten. Kies liever een droge hout-, vetiver- of citrus-gember Top-Lift (zoals Jean Lowe Azure, Marwa, Coach Green of Bois de Vétiver) voor contrast.`
+      : null;
+
   const envPush =
     environment === 'winter_night' ? 0.92 : environment === 'golden' ? 1.0 : 1.08;
   const sprayEnergy = 0.78 + (baseSprays + topSprays) * 0.055;
@@ -344,7 +448,6 @@ export function evaluateBaseTopLiftSynergy(
       ? 'Persoonlijke Bubble'
       : 'Intiem Huidspoor';
 
-  // Ambient Stage Lighting Warmth (0.0 cool opening -> 1.0 warm golden dry-down)
   const lightingWarmth = Number(
     Math.max(
       0,
@@ -359,19 +462,19 @@ export function evaluateBaseTopLiftSynergy(
   let phaseTitle = '0u · Opening Spray — Top-Lift Ontlading';
   let phaseDescription = `${top.name} breekt de dichte kern direct open met ${top.notes
     .slice(0, 2)
-    .join(' en ')}, terwijl ${base.name} thermisch begint op te warmen op de huid.`;
+    .join(' en ') || top.concentration}, terwijl ${base.name} thermisch begint op te warmen op de huid.`;
 
   if (clampedHours >= 1.5 && clampedHours < 4.5) {
     phaseTitle = '2u · Heart Emergence — Gekruiste Hartfusie';
-    phaseDescription = `De scherpe lift (${top.notes[1] || top.notes[0]}) verweeft zich met het hart van ${base.name} (${base.notes
+    phaseDescription = `De scherpe lift (${top.notes[1] || top.notes[0] || top.concentration}) verweeft zich met het hart van ${base.name} (${base.notes
       .slice(0, 2)
-      .join(' & ')}), waardoor een gelaagde, driedimensionale sillage ontstaat.`;
+      .join(' & ') || base.concentration}), waardoor een gelaagde, driedimensionale sillage ontstaat.`;
   } else if (clampedHours >= 4.5 && clampedHours < 9.5) {
     phaseTitle = '6u · Warm Dry-Down — Resineus Fundament';
     phaseDescription = `${base.name} draagt nu het silhouet met ${base.notes
       .slice(-2)
-      .join(' en ')}, ondersteund door een subtiel helder mineraalspoor van ${
-      top.notes[top.notes.length - 1]
+      .join(' en ') || base.concentration}, ondersteund door een subtiel helder spoor van ${
+      top.notes[top.notes.length - 1] || 'citrus-musk'
     }.`;
   } else if (clampedHours >= 9.5) {
     phaseTitle = '10u+ · Skin & Base Persistence — Diepe Restwarmte';
@@ -380,7 +483,7 @@ export function evaluateBaseTopLiftSynergy(
 
   const dosageWarning =
     isExtrait && baseSprays >= 3
-      ? `${base.name} is een krachtig Extrait: bij ${baseSprays} basis-sprays kan de top-lift na 90 minuten worden overstemd. Aanbevolen: 1–2 basis-sprays.`
+      ? `${base.name} is een krachtig ${base.concentration}: bij ${baseSprays} basis-sprays kan de top-lift na 90 minuten worden overstemd. Aanbevolen: 1–2 basis-sprays.`
       : baseSprays > topSprays + 1
       ? 'Basis-gewicht overheerst in de verhouding; verhoog de Top-Lift met 1 spray voor scherp contrast.'
       : null;
@@ -388,35 +491,27 @@ export function evaluateBaseTopLiftSynergy(
   const placementBase = `${baseSprays}× op lagere zones: ${baseProfile.placementCore}.`;
   const placementTop = `${topSprays}× op hogere luchtstromen: ${topProfile.placementCore}.`;
 
-  // Dynamic contrast narrative tailored to pair DNA
-  let contrastInsight = `${top.name} (${top.notes.slice(0, 2).join(', ')}) snijdt zuiver door de rijke warmte van ${base.name} (${base.notes.slice(0, 2).join(', ')}).`;
+  let contrastInsight = `${top.name} (${top.notes.slice(0, 2).join(', ') || top.concentration}) snijdt zuiver door de rijke warmte van ${base.name} (${base.notes.slice(0, 2).join(', ') || base.concentration}).`;
   if (base.id.includes('khamrah-qahwa') && top.id.includes('azure')) {
     contrastInsight =
       'Sprankelende mandarijn en scherpe gember breken de donkere gebrande koffie en dadels open, waardoor Qahwa lichtvoetiger en langer draagbaar wordt.';
-  } else if (base.id.includes('khamrah-qahwa') && top.id.includes('marwa')) {
+  } else if (base.id.includes('khamrah-qahwa') && (top.id.includes('marwa') || top.id.includes('inception'))) {
     contrastInsight =
-      'Zwarte thee en droog ambroxan geven de zoete kaneel-koffie van Qahwa een verfijnd, bijna niche-achtig aromatisch silhouet.';
-  } else if (base.id.includes('royal-blend-sequoia') && top.id.includes('vulcan')) {
+      'Zwarte thee en droog ambroxan geven de zoete kaneel-koffie van Qahwa een verfijnd, niche-achtig aromatisch silhouet.';
+  } else if (base.id.includes('royal-blend-sequoia') && (top.id.includes('vulcan') || top.id.includes('dreamscape'))) {
     contrastInsight =
-      'Sappige mango en gember versterken het fruitige framboos-akkoord in Royal Blend Séquoia terwijl ze de cognac-eikenmos basis optillen.';
-  } else if (base.id.includes('liquid-brun') && top.id.includes('marwa')) {
+      'Sappige mango en gember versterken het fruitige framboos-akkoord terwijl ze de cognac-eikenmos basis optillen.';
+  } else if ((base.id.includes('liquid-brun') || base.id.includes('historic-sahara') || base.id.includes('on-the-rocks')) && (top.id.includes('marwa') || top.id.includes('inception'))) {
     contrastInsight =
-      'Droge thee en bergamot geven de romige bourbon vanille en praliné van Liquid Brun lucht, ideaal voor langdurig werk tot diner.';
-  } else if (base.id.includes('asad-bourbon') && top.id.includes('azure')) {
+      'Droge thee en bergamot geven romige bourbon vanille en praliné lucht en structuur, ideaal van werkdag tot diner.';
+  } else if (top.id === 'coach-green' || top.id === 'jpg-paradise-garden') {
     contrastInsight =
-      'Koude mandarijn en zoute ambergris houden de gekruide bourbon-amber van Asad scherp, schoon en modern in elke ruimte.';
-  } else if (top.id === 'coach-green') {
+      `Knisperende groene noten uit ${top.name} gebruiken jouw hoge groene huidchemie om zware bases overdag moeiteloos draagbaar te houden.`;
+  } else if (top.id === 'kl-bois-de-vetiver') {
     contrastInsight =
-      'Knisperende groene kiwi en rozemarijn uit Coach Green voegen een ontspannen overdag-frisheid toe bovenop de warme basis.';
-  } else if (top.id === 'larive-extreme') {
-    contrastInsight =
-      'Rechtlijnige bergamot en ambroxan uit Extreme Story creëren een directe moderne spanning met kruidige en zoete ankers.';
-  } else if (base.id === 'boss-limited') {
-    contrastInsight =
-      'De bekende appel-kaneel-sandelhout warmte van Boss Bottled Limited vormt een toegankelijk fundament voor citrus- en gember-lifts.';
+      'Bloedsinaasappel en droge vetiver snijden alle stroperige zoetheid weg in lijn met het Contrast-Principe.';
   }
 
-  // Occasion & weather scoring
   const ratioIsLight = topSprays > baseSprays || Boolean(baseProfile.isRotationClassic);
   const daytimeFit =
     environment === 'morning' || (ratioIsLight && !isExtrait)
@@ -466,6 +561,8 @@ export function evaluateBaseTopLiftSynergy(
     topIntensityPct,
     fusionSynergyPct,
     contrastBalancePct,
+    contrastVerdict,
+    cloyingRiskAlert,
     sillageRadiusMeters,
     sillageLabel,
     lightingWarmth,

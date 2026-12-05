@@ -55,6 +55,7 @@ interface MagnetProps {
   activeTransition?: string;
   inactiveTransition?: string;
   className?: string;
+  disabled?: boolean;
 }
 
 export const Magnet: React.FC<MagnetProps> = ({
@@ -64,12 +65,21 @@ export const Magnet: React.FC<MagnetProps> = ({
   activeTransition = 'transform 0.3s ease-out',
   inactiveTransition = 'transform 0.6s ease-in-out',
   className = '',
+  disabled = false,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const [isActive, setIsActive] = useState(false);
+  const [isPointerPressed, setIsPointerPressed] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (disabled || isPointerPressed || e.buttons === 1) {
+      if (offset.x !== 0 || offset.y !== 0) {
+        setIsActive(false);
+        setOffset({ x: 0, y: 0 });
+      }
+      return;
+    }
     const el = ref.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -92,6 +102,7 @@ export const Magnet: React.FC<MagnetProps> = ({
 
   const handleMouseLeave = () => {
     setIsActive(false);
+    setIsPointerPressed(false);
     setOffset({ x: 0, y: 0 });
   };
 
@@ -99,6 +110,12 @@ export const Magnet: React.FC<MagnetProps> = ({
     <div
       ref={ref}
       onMouseMove={handleMouseMove}
+      onMouseDown={() => {
+        setIsPointerPressed(true);
+        setIsActive(false);
+        setOffset({ x: 0, y: 0 });
+      }}
+      onMouseUp={() => setIsPointerPressed(false)}
       onMouseLeave={handleMouseLeave}
       className={className}
       style={{
@@ -182,14 +199,50 @@ export const AnimatedText: React.FC<AnimatedTextProps> = ({ text, className = ''
   );
 };
 
-interface ContactButtonProps {
+interface ScentLabPrimaryButtonProps {
+  label?: string;
+  icon?: React.ReactNode;
+  onClick?: () => void;
+  className?: string;
+  size?: 'sm' | 'md' | 'lg';
+}
+
+export const ScentLabPrimaryButton: React.FC<ScentLabPrimaryButtonProps> = ({
+  label = 'OPEN 3D LAB',
+  icon,
+  onClick,
+  className = '',
+  size = 'lg',
+}) => {
+  const sizeClasses =
+    size === 'sm'
+      ? 'px-4 py-1.5 text-[11px] sm:text-xs'
+      : size === 'md'
+      ? 'px-6 py-2.5 text-xs sm:text-sm'
+      : 'px-8 py-3 sm:px-10 sm:py-3.5 md:px-12 md:py-4 text-xs sm:text-sm md:text-base';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`scentlab-primary-btn rounded-full ${sizeClasses} font-medium uppercase tracking-widest text-white transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${className}`}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+};
+
+export const ContactButton = ScentLabPrimaryButton;
+
+interface GhostPillButtonProps {
   label?: string;
   onClick?: () => void;
   className?: string;
 }
 
-export const ContactButton: React.FC<ContactButtonProps> = ({
-  label = 'Contact Me',
+export const GhostPillButton: React.FC<GhostPillButtonProps> = ({
+  label = 'LOAD IN 3D LAB',
   onClick,
   className = '',
 }) => {
@@ -197,31 +250,11 @@ export const ContactButton: React.FC<ContactButtonProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`contact-pill-btn rounded-full px-8 py-3 sm:px-10 sm:py-3.5 md:px-12 md:py-4 text-xs sm:text-sm md:text-base font-medium uppercase tracking-widest text-white transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer ${className}`}
+      className={`rounded-full border-2 border-[#D7E2EA] px-6 py-2.5 sm:px-9 sm:py-3 text-xs sm:text-sm md:text-base font-medium uppercase tracking-widest text-[#D7E2EA] transition-colors duration-200 hover:bg-[#D7E2EA]/10 whitespace-nowrap shrink-0 cursor-pointer ${className}`}
     >
       {label}
     </button>
   );
 };
 
-interface LiveProjectButtonProps {
-  label?: string;
-  onClick?: () => void;
-  className?: string;
-}
-
-export const LiveProjectButton: React.FC<LiveProjectButtonProps> = ({
-  label = 'Live Project',
-  onClick,
-  className = '',
-}) => {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border-2 border-[#D7E2EA] px-8 py-3 sm:px-10 sm:py-3.5 text-sm sm:text-base font-medium uppercase tracking-widest text-[#D7E2EA] transition-colors duration-200 hover:bg-[#D7E2EA]/10 whitespace-nowrap shrink-0 cursor-pointer ${className}`}
-    >
-      {label}
-    </button>
-  );
-};
+export const LiveProjectButton = GhostPillButton;

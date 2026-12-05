@@ -23,10 +23,32 @@ export interface ExcelMatrixPairing {
 }
 
 export type CustomLabelStyle =
+  | 'laser_etched'
   | 'vintage_parchment'
   | 'vintage_obsidian'
   | 'vintage_crimson'
   | 'vintage_emerald';
+
+export type CustomBottleShape =
+  | 'rectangular_apothecary'
+  | 'square_tumbler'
+  | 'cylindrical'
+  | 'faceted_decanter'
+  | 'sculpted_angular';
+
+export type CustomCapFinish =
+  | 'matte_black'
+  | 'brushed_gold'
+  | 'chrome'
+  | 'smoked_crystal';
+
+export interface CustomBottleConfig {
+  shape: CustomBottleShape;
+  glassTint: string;
+  liquidTint: string;
+  capFinish: CustomCapFinish;
+  etchedText?: string;
+}
 
 export type SensoryTextureId =
   | 'silk'
@@ -40,6 +62,37 @@ export interface SensoryMoodboardTag {
   colors: [string, string, string];
   texture: SensoryTextureId;
   vibeLabel?: string;
+  updatedAt: string;
+}
+
+export type SprayZoneId =
+  | 'chest'
+  | 'collarbone'
+  | 'neck_sides'
+  | 'nape'
+  | 'wrists';
+
+export interface ZoneSprayCount {
+  baseSprays: number;
+  topSprays: number;
+}
+
+export type SprayZoneAllocation = Record<SprayZoneId, ZoneSprayCount>;
+
+export type SkinType = 'dry' | 'balanced' | 'oily';
+
+export type DnaFamilyKey =
+  | 'green_fig_herbal'
+  | 'citrus_ginger_tea'
+  | 'amber_vanilla_gourmand'
+  | 'woody_leather_oud'
+  | 'aquatic_edt';
+
+export interface SkinChemistryProfile {
+  skinType: SkinType;
+  hydrationScore: number; // 1-10
+  familyRetention: Record<DnaFamilyKey, number>; // 1-10 retention/projection index
+  calibrationNotes: string;
   updatedAt: string;
 }
 
@@ -60,10 +113,14 @@ export interface Fragrance {
   provenance: DataProvenance;
   sourceDataMissing: boolean;
   sourceLabel?: string;
+  layerRole?: 'base_anchor' | 'top_lift' | 'bridge';
+  inspiredBy?: string;
+  purchaseDate?: string;
   matrixPairings?: ExcelMatrixPairing[];
   matrixSeason?: string;
   isPartnerOnly?: boolean;
   customLabelStyle?: CustomLabelStyle;
+  customBottleConfig?: CustomBottleConfig;
   sensoryMetadata?: SensoryMoodboardTag;
   macerationFirstSprayDate?: string;
   macerationRichness?: number;

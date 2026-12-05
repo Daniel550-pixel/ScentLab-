@@ -1,4 +1,4 @@
-import { Fragrance } from '../types/fragrance';
+import { CustomBottleShape, CustomCapFinish, Fragrance } from '../types/fragrance';
 
 export type BottleArchetypeId =
   | 'dior_sauvage'
@@ -86,6 +86,8 @@ export interface BottleVisualSpec {
   hasSailorStripes?: boolean;
   hasRedAtomizer?: boolean;
   isTranslucentBody: boolean;
+  customShape?: CustomBottleShape;
+  customCapFinish?: CustomCapFinish;
 }
 
 export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
@@ -93,11 +95,63 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
   const house = bottle.house.toLowerCase();
   const name = bottle.name.toLowerCase();
   const conc = bottle.concentration.toLowerCase();
-  const liquid = bottle.tint || '#D97706';
+  const liquid = bottle.customBottleConfig?.liquidTint || bottle.tint || '#D97706';
 
-  // 1. La Rive (Heroic Man & Extreme Story — dedicated real-world silhouettes)
+  if (bottle.customBottleConfig) {
+    const cfg = bottle.customBottleConfig;
+    const capMap: Record<
+      CustomCapFinish,
+      { color: string; collar: string; rough: number; metal: number }
+    > = {
+      matte_black: { color: '#111318', collar: '#CBD5E1', rough: 0.48, metal: 0.22 },
+      brushed_gold: { color: '#D4AF37', collar: '#E5BD78', rough: 0.22, metal: 0.92 },
+      chrome: { color: '#D8E0EA', collar: '#E2E8F0', rough: 0.14, metal: 0.96 },
+      smoked_crystal: { color: '#242934', collar: '#94A3B8', rough: 0.08, metal: 0.12 },
+    };
+    const capSpec = capMap[cfg.capFinish] || capMap.matte_black;
+    return {
+      archetype: 'atelier_prism',
+      modelLabel: `${bottle.house} · ${cfg.shape.replace('_', ' ')}`,
+      bodyColor: cfg.glassTint,
+      glassTint: cfg.glassTint,
+      liquidColor: cfg.liquidTint,
+      capColor: capSpec.color,
+      collarColor: capSpec.collar,
+      accentColor: cfg.liquidTint,
+      finish: 'clear_glass',
+      glassOpacity: 0.44,
+      capRoughness: capSpec.rough,
+      capMetalness: capSpec.metal,
+      labelTheme: cfg.capFinish === 'brushed_gold' ? 'gold_dark' : 'silver_dark',
+      isTranslucentBody: true,
+      customShape: cfg.shape,
+      customCapFinish: cfg.capFinish,
+    };
+  }
+
+  // 1. La Rive (Heroic Man, Extreme Story, Aqua)
   if (house.includes('la rive') || id.includes('larive') || name.includes('heroic') || name.includes('extreme story')) {
     const isHeroic = name.includes('heroic');
+    const isAqua = name.includes('aqua');
+    if (isAqua) {
+      return {
+        archetype: 'atelier_prism',
+        modelLabel: 'La Rive Aqua · IJsblauw Matglas',
+        bodyColor: '#E0F2FE',
+        glassTint: '#38BDF8',
+        liquidColor: '#0EA5E9',
+        capColor: '#1E293B',
+        collarColor: '#CBD5E1',
+        accentColor: '#7DD3FC',
+        finish: 'smoked_glass',
+        glassOpacity: 0.48,
+        capRoughness: 0.3,
+        capMetalness: 0.45,
+        labelTheme: 'minimal_white',
+        isTranslucentBody: true,
+        customShape: 'rectangular_apothecary',
+      };
+    }
     return {
       archetype: isHeroic ? 'larive_heroic' : 'larive_extreme',
       modelLabel: isHeroic
@@ -162,8 +216,28 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
     };
   }
 
-  // 4. Jean Paul Gaultier Le Male / Ultra Male
-  if (house.includes('gaultier') || house === 'jpg' || name.includes('le male') || name.includes('ultra male')) {
+  // 4. Jean Paul Gaultier Le Male / Ultra Male / Le Beau Paradise Garden
+  if (house.includes('gaultier') || house === 'jpg' || name.includes('le male') || name.includes('ultra male') || name.includes('paradise garden')) {
+    const isParadise = name.includes('paradise');
+    if (isParadise) {
+      return {
+        archetype: 'jpg_torso',
+        modelLabel: 'JPG Le Beau Paradise Garden · Smaragd Kristal Torso',
+        bodyColor: '#059669',
+        glassTint: '#10B981',
+        liquidColor: '#047857',
+        capColor: '#D4AF37',
+        collarColor: '#D4AF37',
+        accentColor: '#34D399',
+        finish: 'clear_glass',
+        glassOpacity: 0.54,
+        capRoughness: 0.18,
+        capMetalness: 0.9,
+        labelTheme: 'emerald_silver',
+        hasSailorStripes: false,
+        isTranslucentBody: true,
+      };
+    }
     const isElixir = conc.includes('elixir');
     const isParfum = name.includes('le parfum');
     const isUltra = name.includes('ultra');
@@ -1038,19 +1112,19 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
   if (name.includes('asad bourbon')) {
     return {
       archetype: 'lattafa_asad',
-      modelLabel: 'Lattafa Asad Bourbon · Matte-Black & Amber Armor',
-      bodyColor: '#141112',
-      glassTint: '#7C2D12',
+      modelLabel: 'Lattafa Asad Bourbon · Smoked-Obsidian & Amber Glass',
+      bodyColor: '#1E1410',
+      glassTint: '#4A2410',
       liquidColor: '#B45309',
       capColor: '#111014',
       collarColor: '#CD7F32',
       accentColor: '#D4AF37',
-      finish: 'matte_lacquer',
-      glassOpacity: 0.94,
+      finish: 'smoked_glass',
+      glassOpacity: 0.56,
       capRoughness: 0.24,
       capMetalness: 0.86,
       labelTheme: 'gold_dark',
-      isTranslucentBody: false,
+      isTranslucentBody: true,
     };
   }
 
@@ -1111,14 +1185,160 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
     };
   }
 
-  // 38. House of Thêom Midnight Cherry / Al Jawhara
-  if (house.includes('thêom') || house.includes('theom') || name.includes('midnight cherry') || name.includes('jawhara')) {
+  // 38. Mykonos Extrait Collection (Architectural Minimalist Decanter)
+  if (house.includes('mykonos')) {
+    const isDark = name.includes('bonfire') || name.includes('rocks');
+    const isAzuur = name.includes('inception') || name.includes('empire') || name.includes('glitch');
+    const isGreen = name.includes('sorrento');
+    return {
+      archetype: 'atelier_prism',
+      modelLabel: `Mykonos ${bottle.name} · Extrait Kristalkubus`,
+      bodyColor: isDark ? '#1F140E' : '#F8FAFC',
+      glassTint: isAzuur ? '#38BDF8' : isGreen ? '#84CC16' : liquid,
+      liquidColor: liquid,
+      capColor: isDark ? '#B4882A' : '#11151E',
+      collarColor: '#D4AF37',
+      accentColor: liquid,
+      finish: 'clear_glass',
+      glassOpacity: 0.46,
+      capRoughness: 0.16,
+      capMetalness: 0.88,
+      labelTheme: isDark ? 'gold_dark' : 'minimal_white',
+      isTranslucentBody: true,
+      customShape: isDark ? 'square_tumbler' : 'rectangular_apothecary',
+    };
+  }
+
+  // 39. Extended Afnan Editions (Rare Reef, Historic Sahara, Stardust, Rare Carbon, 9 AM Dive, Catalog)
+  if (house.includes('afnan')) {
+    const isRareCarbon = name.includes('carbon');
+    const isRareReef = name.includes('reef');
+    const isSahara = name.includes('sahara');
+    const isDive = name.includes('9 am') || name.includes('9am');
+    if (isRareCarbon || isRareReef) {
+      return {
+        archetype: 'atelier_prism',
+        modelLabel: isRareReef
+          ? 'Afnan Rare Reef · Smaragd Sculpted Extrait'
+          : 'Afnan Rare Carbon · Mat-Zwart & Leeraccent',
+        bodyColor: isRareReef ? '#064E3B' : '#12151C',
+        glassTint: isRareReef ? '#10B981' : '#334155',
+        liquidColor: liquid,
+        capColor: isRareReef ? '#D4AF37' : '#0B0E14',
+        collarColor: '#CBD5E1',
+        accentColor: liquid,
+        finish: isRareReef ? 'smoked_glass' : 'matte_lacquer',
+        glassOpacity: isRareReef ? 0.54 : 0.88,
+        capRoughness: 0.28,
+        capMetalness: 0.65,
+        labelTheme: isRareReef ? 'emerald_silver' : 'silver_dark',
+        isTranslucentBody: isRareReef,
+        customShape: 'sculpted_angular',
+      };
+    }
+    if (isSahara) {
+      return {
+        archetype: 'pdm_crest',
+        modelLabel: 'Afnan Historic Sahara · Brons-Goud Extrait',
+        bodyColor: '#9A5B25',
+        glassTint: '#D97706',
+        liquidColor: '#B45309',
+        capColor: '#D4AF37',
+        collarColor: '#D4AF37',
+        accentColor: '#FDE68A',
+        finish: 'metallic',
+        glassOpacity: 0.88,
+        capRoughness: 0.18,
+        capMetalness: 0.92,
+        labelTheme: 'gold_dark',
+        isTranslucentBody: false,
+      };
+    }
+    if (isDive) {
+      return {
+        archetype: 'afnan_9pm',
+        modelLabel: 'Afnan 9 AM Dive · Azuur & Zilver Flacon',
+        bodyColor: '#0369A1',
+        glassTint: '#0EA5E9',
+        liquidColor: '#38BDF8',
+        capColor: '#CBD5E1',
+        collarColor: '#E2E8F0',
+        accentColor: '#7DD3FC',
+        finish: 'smoked_glass',
+        glassOpacity: 0.56,
+        capRoughness: 0.2,
+        capMetalness: 0.88,
+        labelTheme: 'cobalt_silver',
+        isTranslucentBody: true,
+      };
+    }
+    return {
+      archetype: 'atelier_prism',
+      modelLabel: `Afnan ${bottle.name} · UAE Signature Flacon`,
+      bodyColor: '#161B26',
+      glassTint: liquid,
+      liquidColor: liquid,
+      capColor: '#D4AF37',
+      collarColor: '#D4AF37',
+      accentColor: liquid,
+      finish: 'smoked_glass',
+      glassOpacity: 0.52,
+      capRoughness: 0.22,
+      capMetalness: 0.88,
+      labelTheme: 'gold_dark',
+      isTranslucentBody: true,
+      customShape: 'faceted_decanter',
+    };
+  }
+
+  // 40. Giorgio Armani Code & Designer / Swiss Arabian / Karl Lagerfeld / Jimmy Choo / Tommy / Van Gils
+  if (name.includes('armani code')) {
+    return {
+      archetype: 'atelier_prism',
+      modelLabel: 'Giorgio Armani Code · Obsidiaan Cilinder',
+      bodyColor: '#0B0E16',
+      glassTint: '#1E293B',
+      liquidColor: '#334155',
+      capColor: '#0A0D12',
+      collarColor: '#CBD5E1',
+      accentColor: '#94A3B8',
+      finish: 'gloss_lacquer',
+      glassOpacity: 0.86,
+      capRoughness: 0.22,
+      capMetalness: 0.72,
+      labelTheme: 'silver_dark',
+      isTranslucentBody: true,
+      customShape: 'cylindrical',
+    };
+  }
+
+  if (house.includes('swiss arabian') || name.includes('shaghaf')) {
+    return {
+      archetype: 'nishane_cube',
+      modelLabel: 'Swiss Arabian Shaghaf Oud · Gouden Monoliet',
+      bodyColor: '#D4AF37',
+      glassTint: '#F59E0B',
+      liquidColor: '#B45309',
+      capColor: '#D4AF37',
+      collarColor: '#FDE68A',
+      accentColor: '#FDE68A',
+      finish: 'metallic',
+      glassOpacity: 0.96,
+      capRoughness: 0.14,
+      capMetalness: 0.96,
+      labelTheme: 'gold_dark',
+      isTranslucentBody: false,
+    };
+  }
+
+  // 41. House of Thêom & Jawhara
+  if (house.includes('thêom') || house.includes('theom') || house.includes('jawhara') || name.includes('midnight cherry') || name.includes('jawhara')) {
     return {
       archetype: 'theom_cherry',
-      modelLabel: 'House of Thêom · Robijn Facet Karaf',
-      bodyColor: '#691224',
-      glassTint: '#BE123C',
-      liquidColor: '#E11D48',
+      modelLabel: `${bottle.house} ${bottle.name} · Facet Karaf`,
+      bodyColor: name.includes('cherry') ? '#691224' : '#451A03',
+      glassTint: liquid,
+      liquidColor: liquid,
       capColor: '#D4AF37',
       collarColor: '#D4AF37',
       accentColor: '#FDE68A',
@@ -1126,12 +1346,12 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
       glassOpacity: 0.58,
       capRoughness: 0.18,
       capMetalness: 0.92,
-      labelTheme: 'crimson_gold',
+      labelTheme: name.includes('cherry') ? 'crimson_gold' : 'gold_dark',
       isTranslucentBody: true,
     };
   }
 
-  // 38. Custom / Atelier Prism Fallback
+  // 42. Custom / Atelier Prism Fallback (incl. Karl Lagerfeld, Jimmy Choo, Tommy, Van Gils)
   return {
     archetype: 'atelier_prism',
     modelLabel: `${bottle.house} · Atelier Kristalprisma`,
@@ -1142,10 +1362,13 @@ export function resolveBottleSpec(bottle: Fragrance): BottleVisualSpec {
     collarColor: '#D4AF37',
     accentColor: liquid,
     finish: 'clear_glass',
-    glassOpacity: 0.42,
+    glassOpacity: 0.44,
     capRoughness: 0.22,
     capMetalness: 0.88,
     labelTheme: 'gold_dark',
     isTranslucentBody: true,
+    customShape: name.includes('vetiver') || name.includes('tommy') || name.includes('aqua')
+      ? 'rectangular_apothecary'
+      : 'faceted_decanter',
   };
 }

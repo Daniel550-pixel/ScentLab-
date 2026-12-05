@@ -231,72 +231,296 @@ export const HOUSE_HERITAGE_ARCHIVE: HouseHeritageProfile[] = [
     },
   },
   {
-    id: 'european-everyday-classics',
-    name: 'European Everyday Classics',
-    subtitle: 'Dagelijkse Rotatie & Benchmark · Hugo Boss, Coach & La Rive',
-    origin: 'Europa & VS (Duitsland · New York · Polen)',
-    founded: 'Toegankelijke Designer- & Daily Rotation Referenties',
-    accentColor: '#22c55e',
-    bottleIds: ['boss-limited', 'coach-green', 'larive-extreme', 'larive-heroic'],
+    id: 'mykonos-extrait-archive',
+    name: 'Mykonos Extrait Archive',
+    subtitle: '10 Extraits de Parfum · Niche Inspiration DNA & Layering Architecture',
+    origin: 'Boutique Atelier · Extrait Division',
+    founded: 'Hooggeconcentreerde Niche-Interpretaties (Extrait de Parfum)',
+    accentColor: '#38bdf8',
+    bottleIds: [
+      'mykonos-inception',
+      'mykonos-sorrento',
+      'mykonos-slow-living',
+      'mykonos-dreamscape',
+      'mykonos-glitch',
+      'mykonos-empire',
+      'mykonos-on-the-rocks',
+      'mykonos-reflection',
+      'mykonos-bonfire-vanilla',
+      'mykonos-untamed',
+    ],
     houseDna: {
       overview:
-        'De huidige dagelijkse rotatie vormt het praktische referentiekader naast de Midden-Oosterse layering-architectuur. Deze vier flacons bieden herkenbare Europese lichtheid, kantoorveilige frisheid en snelle contrast-opties.',
+        'De Mykonos Extrait-lijn vertaalt iconische niche-profielen naar duurzame Extrait de Parfum concentraties (4/4 gewicht). Ideaal voor directe Base-Heavy + Top-Lift combinaties zonder snel vervliegende openingen.',
       bottleArchitecture:
-        'Geborsteld donker gunmetal-zilver cilinder (Boss Bottled Limited), bosgroene afgeronde Coach-flacon met turnlock-verstuiver (Coach Green) en strakke rookglas/marine flacons (La Rive).',
+        'Strakke architecturale kristalflacons met minimalistische witte labels voor frisse citrus-lifts en donkergekleurde/amber kubussen voor warme vanille- en rook-extraits.',
       oilPhilosophy:
-        'Lichtere concentraties (EDT tot toegankelijke EDP) die minder thermische warmte vragen dan UAE-extraits en daarom ideaal zijn voor snelle overdag-rotatie of om zware bases iets terug te schroeven.',
+        'Iedere release wordt geclassificeerd op nootstructuur, concentratiegewicht en layering-rol—los van klassieke retail-genderlabels.',
       craftPillars: [
-        'Direct togglebaar binnen het 4D Layering Studio-overzicht voor zij-aan-zij vergelijking.',
-        'La Rive Extreme Story & Coach Green leveren directe kantoorfrisheid bovenop warme bases.',
-        'Boss Bottled Limited & La Rive Heroic Man fungeren als lichte warme alledaagse ankers.',
+        '8 frisse of aromatische Top-Lifts en Bridges met Extrait-duurzaamheid (o.a. Inception, Sorrento, Dreamscape).',
+        '2 diepe Base Anchors (On The Rocks & Bonfire Vanilla) als directe ankers in koud weer.',
+        'Directe 1-op-1 DNA-koppeling naar Louis Vuitton, Sospiro, Creed, PDM en Maison Margiela.',
       ],
     },
     lineageMap: {
       summary:
-        'Vier bekende dagelijkse dragers die als brug dienen tussen klassieke designer-rotatie en de diepe Base-Heavy + Top-Lift filosofie.',
+        'Alle 10 Mykonos Extraits geordend op niche-inspiratie, dominante geurnoten en exacte rol binnen ScentLab.',
       lines: [
         {
-          lineName: 'Hugo Boss & La Rive Warm Rotation',
-          roleBadge: 'Everyday Warm Anchors · EDP',
+          lineName: 'Citrus, Thee & Tropische Top-Lifts (Extrait)',
+          roleBadge: 'Top-Lift & Bridge · Extrait',
           olfactoryLineage:
-            'Appel-kaneel-sandelhout (Boss Bottled Limited) en gekruide kastanje-vanille (La Rive Heroic Man).',
+            'Heldere citrus, gember, zwarte thee, mango en marien-kokosnoot akkoorden op hoge olieconcentratie.',
           inspirationContext:
-            'Bieden een laagdrempelige, vertrouwde warme kern wanneer een zwaar Midden-Oosters extrait zoals Royal Blend of Qahwa te intens is voor overdag.',
+            'Inception (LV Imagination), Sorrento (Sospiro Vibrato), Slow Living (MFK Petit Matin), Dreamscape (SHL God of Fire), Glitch (Creed Aventus / Roja Elysium), Empire/Imperium (Creed VIW / LV Afternoon Swim), Reflection (LV Symphony), Untamed (Byredo Bal d’Afrique).',
           keyBottles: [
-            {
-              bottleId: 'boss-limited',
-              label: 'Boss Bottled Limited (EDP)',
-              layerRole: 'base_anchor',
-              noteSummary: 'Appel · Kaneel · Sandelhout · Vanille · Hout',
-            },
-            {
-              bottleId: 'larive-heroic',
-              label: 'Heroic Man (EDP)',
-              layerRole: 'base_anchor',
-              noteSummary: 'Kastanje · Vanille · Kardemom · Roze peper · Amber',
-            },
+            { bottleId: 'mykonos-inception', label: 'Inception (Extrait · → LV Imagination)', layerRole: 'top_lift', noteSummary: 'Citroen · Bergamot · Gember · Zwarte thee · Ambroxan' },
+            { bottleId: 'mykonos-sorrento', label: 'Sorrento (Extrait · → Sospiro Vibrato)', layerRole: 'top_lift', noteSummary: 'Grapefruit · Bergamot · Gember · Magnolia · Muskus' },
+            { bottleId: 'mykonos-slow-living', label: 'Slow Living (Extrait · → MFK Petit Matin)', layerRole: 'top_lift', noteSummary: 'Citroen · Oranjebloesem · Lavendel · Ambroxan' },
+            { bottleId: 'mykonos-dreamscape', label: 'Dreamscape (Extrait · → SHL God of Fire)', layerRole: 'top_lift', noteSummary: 'Mango · Gember · Citroen · Jasmijn · Oud · Amber' },
+            { bottleId: 'mykonos-glitch', label: 'Glitch (Extrait · → Aventus / Elysium)', layerRole: 'top_lift', noteSummary: 'Ananas · Grapefruit · Berk · Vetiver · Ambergris' },
+            { bottleId: 'mykonos-empire', label: 'Empire / Imperium (Extrait · → VIW / Afternoon Swim)', layerRole: 'top_lift', noteSummary: 'Limoen · Kokosnoot · Mandarijn · Ambergris' },
+            { bottleId: 'mykonos-reflection', label: 'Reflection / Elixir (Extrait · → LV Symphony)', layerRole: 'top_lift', noteSummary: 'Grapefruit · Bergamot · Gember · Witte muskus' },
+            { bottleId: 'mykonos-untamed', label: "Untamed (Extrait · → Byredo Bal d'Afrique)", layerRole: 'top_lift', noteSummary: 'Bergamot · Marigold · Viooltjesblad · Vetiver' },
           ],
         },
         {
-          lineName: 'Coach & La Rive Fresh Rotation',
-          roleBadge: 'Everyday Crisp Lifts · EDT / EDP',
+          lineName: 'Warm Bourbon & Smoky Vanilla Anchors (Extrait)',
+          roleBadge: 'Base-Heavy Anchor · Extrait',
           olfactoryLineage:
-            'Sappige kiwi-bergamot-rozemarijn (Coach Green) en rechtlijnige bergamot-peper-ambroxan (Extreme Story).',
+            'Diepe bourbon vanille, geroosterde kastanje, guaiachout en praliné met 12+ uur huidhechting.',
           inspirationContext:
-            'Snelle, energieke openingssprays om een warme kastanje- of bourbon-vanille basis direct frisser en alledaagser te maken.',
+            'On The Rocks (Parfums de Marly Althaïr DNA) & Bonfire Vanilla (Maison Margiela By the Fireplace DNA).',
           keyBottles: [
-            {
-              bottleId: 'coach-green',
-              label: 'Coach Green (EDT)',
-              layerRole: 'top_lift',
-              noteSummary: 'Kiwi · Bergamot · Rozemarijn · Cederhout · Eikenmos',
-            },
-            {
-              bottleId: 'larive-extreme',
-              label: 'Extreme Story (EDP)',
-              layerRole: 'top_lift',
-              noteSummary: 'Bergamot · Peper · Ambroxan · Lavendel · Cederhout',
-            },
+            { bottleId: 'mykonos-on-the-rocks', label: 'On The Rocks (Extrait · → PDM Althaïr)', layerRole: 'base_anchor', noteSummary: 'Bourbon vanille · Kaneel · Kardemom · Praliné · Guaiachout' },
+            { bottleId: 'mykonos-bonfire-vanilla', label: 'Bonfire Vanilla (Extrait · → By the Fireplace)', layerRole: 'base_anchor', noteSummary: 'Kastanjehout · Vanille · Rook · Kruidnagel · Kasjmierhout' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'afnan-notino-archive',
+    name: 'Afnan Perfumes (Notino Archive)',
+    subtitle: 'UAE Craft Archive · Supremacy, Turathi, Rare, 9PM & Musk Series',
+    origin: 'Dubai, Verenigde Arabische Emiraten (UAE)',
+    founded: 'Afnan Perfumes · Opgericht in 2007 door Imran Fazlani',
+    accentColor: '#eab308',
+    bottleIds: [
+      'afnan-rare-reef',
+      'afnan-historic-sahara',
+      'afnan-stardust',
+      'afnan-rare-carbon',
+      'afnan-9pm',
+      'afnan-9pm-elixir',
+      'afnan-9pm-rebel',
+      'afnan-turathi-electric',
+      'afnan-turathi-blue',
+      'afnan-supremacy-silver',
+      'matrix-base-39-afnan-supremacy-not-only-intense',
+      'afnan-9am-dive',
+      'matrix-base-38-afnan-supremacy-collector-s-edition',
+      'afnan-turathi-homme',
+      'afnan-modest-une',
+      'afnan-tobacco-rush',
+      'afnan-supremacy-in-oud',
+      'afnan-supremacy-incense',
+      'afnan-supremacy-in-heaven',
+      'afnan-supremacy-noir',
+      'afnan-tribute',
+      'afnan-ornament',
+      'afnan-portrait-abstract',
+      'afnan-souvenir-desert-rose',
+      'afnan-oud-rising',
+      'afnan-inara-white',
+      'afnan-musk-abiyad',
+      'afnan-pure-musk',
+      'afnan-dehn-al-oudh-abiyad',
+      'afnan-abiyad-mukhallat',
+      'afnan-fakhar-al-jamal',
+      'afnan-sandal-abiyad',
+      'afnan-silver-musk',
+    ],
+    houseDna: {
+      overview:
+        'Afnan Perfumes (sinds 2007) staat bekend om strakke oliezuiverheid en brede diversiteit: van frisse Extrait-lifts (Rare Reef) en Tygar-citrus (Turathi Homme Blue) tot diepe Althaïr- en Ombré Leather-structuren.',
+      bottleArchitecture:
+        'Metalen medaillons in de Supremacy-dynastie, Art-Deco gefacetteerde bogen in Turathi, zware gesculpteerde Rare-flacons en minimalistische zilver/goud 9PM-blokken.',
+      oilPhilosophy:
+        'Hoge projectie-efficiëntie met veel aandacht voor natuurlijke bergamot, zwarte bes, vijg en droge ambroxan-basissen.',
+      craftPillars: [
+        '12 kernreleases incl. Rare Reef, Historic Sahara, Stardust, Rare Carbon, 9 PM serie, Turathi Blue & Supremacy.',
+        '20 aanvullende archiefreleases variërend van witte muskus-oliën (Musk Abiyad) tot wierook- en tabakcomposities.',
+        'Direct selecteerbaar als Base Anchor of Top-Lift in het Layering Studio.',
+      ],
+    },
+    lineageMap: {
+      summary:
+        'Volledig Notino-archief van Afnan onderverdeeld in moderne Extrait/EDP-lifts en diepe specerijen/leer-ankers.',
+      lines: [
+        {
+          lineName: 'Rare, Historic & Turathi Series',
+          roleBadge: 'Extrait & EDP Archive',
+          olfactoryLineage:
+            'Groene vijg-citrus (Rare Reef), PDM Althaïr bourbon-vanille (Historic Sahara), Bvlgari Tygar grapefruit (Turathi Homme Blue) en leer-viooltje (Rare Carbon).',
+          inspirationContext:
+            'De moderne Afnan-pijler voor zowel frisse grapefruit/groene lifts als rijke vanille- en leerankers.',
+          keyBottles: [
+            { bottleId: 'afnan-rare-reef', label: 'Rare Reef (Extrait · Green/Fruity)', layerRole: 'top_lift', noteSummary: 'Groene noten · Citrus · Vijg · Zeewater · Gember' },
+            { bottleId: 'afnan-historic-sahara', label: 'Historic Sahara (Extrait · PDM Althaïr DNA)', layerRole: 'base_anchor', noteSummary: 'Bourbon vanille · Kaneel · Kardemom · Praliné' },
+            { bottleId: 'afnan-stardust', label: 'Stardust (Extrait)', layerRole: 'base_anchor', noteSummary: 'Mandarijn · Gember · Saffraan · Vanille · Amberhout' },
+            { bottleId: 'afnan-rare-carbon', label: 'Rare Carbon (EDP · Ombré Leather DNA)', layerRole: 'base_anchor', noteSummary: 'Leer · Viooltjesblad · Nootmuskaat · Oud · Vetiver' },
+            { bottleId: 'afnan-turathi-blue', label: 'Turathi Homme Blue (EDP · Tygar DNA)', layerRole: 'top_lift', noteSummary: 'Grapefruit · Bergamot · Gember · Ambergris' },
+            { bottleId: 'afnan-turathi-electric', label: 'Turathi Electric (EDP)', layerRole: 'top_lift', noteSummary: 'Peer · Grapefruit · Appel · Gember · Amber' },
+          ],
+        },
+        {
+          lineName: 'Supremacy, 9PM & Archive Classics',
+          roleBadge: 'Full Catalog Index',
+          olfactoryLineage:
+            'Chypre-rook (Supremacy Silver / NOI / Collector’s Edition), appel-vanille (9 PM / Rebel / Elixir) en traditionele UAE muskus/oud-architectuur.',
+          inspirationContext:
+            'Omvat de complete Supremacy-lijn (In Oud, Incense, In Heaven, Noir) naast 9 AM Dive, Modest Une, Tobacco Rush en de Abiyad-muskuscollectie.',
+          keyBottles: [
+            { bottleId: 'afnan-supremacy-silver', label: 'Supremacy Silver (EDP)', layerRole: 'top_lift', noteSummary: 'Ananas · Zwarte bes · Bergamot · Berk · Eikenmos' },
+            { bottleId: 'matrix-base-39-afnan-supremacy-not-only-intense', label: 'Supremacy Not Only Intense (Extrait)', layerRole: 'base_anchor', noteSummary: 'Zwarte bes · Bergamot · Eikenmos · Patchouli · Saffraan' },
+            { bottleId: 'afnan-9pm', label: '9 PM (EDP)', layerRole: 'base_anchor', noteSummary: 'Appel · Kaneel · Lavendel · Vanille · Tonkaboon' },
+            { bottleId: 'afnan-9am-dive', label: '9 AM Dive (EDP)', layerRole: 'top_lift', noteSummary: 'Citroen · Munt · Roze peper · Wierook · Cederhout' },
+            { bottleId: 'afnan-tobacco-rush', label: 'Tobacco Rush (EDP)', layerRole: 'base_anchor', noteSummary: 'Tabak · Kruiden · Hout · Amber · Oud' },
+            { bottleId: 'afnan-supremacy-in-heaven', label: 'Supremacy In Heaven (EDP)', layerRole: 'top_lift', noteSummary: 'Mandarijn · Bergamot · Zwarte thee · Zwarte bes · Muskus' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'european-everyday-classics',
+    name: 'Owned Bench & Designer Rotation',
+    subtitle: 'Persoonlijke Kerncollectie · JPG, Coach, Hugo Boss & La Rive',
+    origin: 'Europa & VS (Parijs · Duitsland · New York · Polen)',
+    founded: 'Persoonlijke Basiscollectie & Huidchemie Benchmarks',
+    accentColor: '#22c55e',
+    bottleIds: [
+      'jpg-paradise-garden',
+      'matrix-base-7-jean-paul-gaultier-le-male-elixir',
+      'coach-green',
+      'boss-limited',
+      'larive-extreme',
+      'larive-heroic',
+      'larive-aqua',
+    ],
+    houseDna: {
+      overview:
+        'Jouw eigen geijkt instrumentarium van 7 flessen in actief bezit. Van extreem sterke groene vijg-huidchemie (JPG Le Beau Paradise Garden) en krachtige honing-tabak (Le Male Elixir) tot alledaagse rotatieklassiekers.',
+      bottleArchitecture:
+        'Sculpturale smaragdgroene en gouden JPG-torso’s, geborstelde gunmetal Boss-flacon, Coach-kiezelglas en La Rive dagelijkse flacons.',
+      oilPhilosophy:
+        'Groene, kruidige en houtachtige DNA’s (Coach Green, Paradise Garden) projecteren bovengemiddeld lang op jouw huid; zware zoete elixers kunnen scherp gecontrasteerd worden met vetiver of citrus.',
+      craftPillars: [
+        'JPG Le Beau Paradise Garden geldt als referentiepunt voor bovengemiddelde huidchemie-projectie.',
+        'Coach Green en La Rive Aqua bieden suikervrije groene/mariene lifts voor overdag.',
+        'JPG Le Male Elixir fungeert als direct beschikbaar Base-Heavy Anchor uit eigen collectie.',
+      ],
+    },
+    lineageMap: {
+      summary:
+        'Alle 7 flessen uit jouw eigen plank, geclassificeerd op daadwerkelijke layering-rol.',
+      lines: [
+        {
+          lineName: 'Own Collection Anchors & Bridges',
+          roleBadge: 'Owned · Base & Bridge',
+          olfactoryLineage:
+            'Honing-tabak-tonka (Le Male Elixir), appel-kaneel (Boss Bottled Limited), kastanje-amber (Heroic Man) en minerale ambroxan (Extreme Story).',
+          inspirationContext:
+            'Direct inzetbaar als warme basis of bruglaag onder elke frisse lift.',
+          keyBottles: [
+            { bottleId: 'matrix-base-7-jean-paul-gaultier-le-male-elixir', label: 'JPG Le Male Elixir (Elixir)', layerRole: 'base_anchor', noteSummary: 'Honing · Tabak · Vanille · Munt · Tonkaboon' },
+            { bottleId: 'boss-limited', label: 'Boss Bottled Limited (EDP)', layerRole: 'base_anchor', noteSummary: 'Appel · Kaneel · Sandelhout · Vanille · Hout' },
+            { bottleId: 'larive-heroic', label: 'La Rive Heroic Man (EDP)', layerRole: 'base_anchor', noteSummary: 'Kastanje · Vanille · Kardemom · Roze peper' },
+            { bottleId: 'larive-extreme', label: 'La Rive Extreme Story (EDP)', layerRole: 'top_lift', noteSummary: 'Bergamot · Peper · Ambroxan · Lavendel' },
+          ],
+        },
+        {
+          lineName: 'Own Collection Green & Marine Top-Lifts',
+          roleBadge: 'Owned · High Skin Chemistry',
+          olfactoryLineage:
+            'Groene vijg-zeewater-sandelhout (Paradise Garden), kiwi-rozemarijn-eikenmos (Coach Green) en citrus-basilicum (La Rive Aqua).',
+          inspirationContext:
+            'Bewezen hoog rendement op jouw huidchemie als solo-signatuur of verfrissende toplaag.',
+          keyBottles: [
+            { bottleId: 'jpg-paradise-garden', label: 'JPG Le Beau Paradise Garden (EDP)', layerRole: 'top_lift', noteSummary: 'Groene vijg · Kokosnoot · Zeewater · Sandelhout' },
+            { bottleId: 'coach-green', label: 'Coach Green (EDT)', layerRole: 'top_lift', noteSummary: 'Kiwi · Bergamot · Rozemarijn · Cederhout · Eikenmos' },
+            { bottleId: 'larive-aqua', label: 'La Rive Aqua (EDT)', layerRole: 'top_lift', noteSummary: 'Citrus · Mariene noten · Basilicum · Sandelhout' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'wishlist-boutique-archive',
+    name: 'Wishlist & European / Oriental Houses',
+    subtitle: 'House of Thêom · Jawhara · Swiss Arabian · Chanel · Armani · Karl Lagerfeld',
+    origin: 'Frankrijk · Italië · VAE · Nederland',
+    founded: 'Geselecteerde Wishlist & Referentie-Architectuur',
+    accentColor: '#e11d48',
+    bottleIds: [
+      'theom-royal-affair',
+      'theom-heavens-reserve',
+      'theom-midnight-cherry',
+      'lattafa-khamrah',
+      'kl-bois-de-vetiver',
+      'jimmy-choo-man-aqua',
+      'chanel-allure-homme-sport',
+      'armani-code',
+      'tommy-hilfiger-tommy',
+      'van-gils-frosted',
+      'jawhara-sweet-dates',
+      'jawhara-golden-nectar',
+      'swiss-arabian-shaghaf-oud',
+    ],
+    houseDna: {
+      overview:
+        'Een gecureerde wishlist die twee uitersten samenbrengt: diepe Arabisch-gourmand ankers (Thêom, Jawhara, Shaghaf Oud, Khamrah) en scherpe Europese hout/citrus lifts (Bois de Vétiver, Allure Homme Sport, Armani Code).',
+      bottleArchitecture:
+        'Robijn- en goudkarafkristal tegenover geborsteld aluminium (Chanel), mat-obsidiaan (Armani Code) en strak apothekersglas (Karl Lagerfeld).',
+      oilPhilosophy:
+        'Door Europees droog vetiver of mariene aldehyden te koppelen aan Arabische dadels/oud ontstaat maximale structurele spanning zonder stroperigheid.',
+      craftPillars: [
+        'Karl Lagerfeld Bois de Vétiver is de ideale budget-vriendelijke vetiver-lift naast zoete bases.',
+        'House of Thêom & Jawhara verdiepen het cognac-, honing- en dadel-repertoire.',
+        'Chanel Allure Homme Sport & Armani Code dienen als gepolijste allround benchmarks.',
+      ],
+    },
+    lineageMap: {
+      summary:
+        'Overzicht van wishlist-kandidaten opgedeeld in Oosterse gourmands en frisse droge lifts.',
+      lines: [
+        {
+          lineName: 'House of Thêom, Jawhara & Swiss Arabian',
+          roleBadge: 'Wishlist · Base Anchors',
+          olfactoryLineage:
+            'Cognac-praliné (Heaven’s Reserve), saffraan-vanille (Royal Affair), honing-dadels (Jawhara) en saffraan-oud-praliné (Shaghaf Oud).',
+          inspirationContext:
+            'Maximale projectie en diepte; combineer spaarzaam (1 spray) met frisse lifts.',
+          keyBottles: [
+            { bottleId: 'theom-heavens-reserve', label: "House of Thêom Heaven's Reserve (Extrait)", layerRole: 'base_anchor', noteSummary: 'Cognac · Kaneel · Praliné · Eikenmos · Vanille' },
+            { bottleId: 'theom-royal-affair', label: 'House of Thêom Royal Affair (EDP)', layerRole: 'base_anchor', noteSummary: 'Saffraan · Kardemom · Vanille · Roos · Amber' },
+            { bottleId: 'jawhara-sweet-dates', label: 'Jawhara Sweet Dates (EDP)', layerRole: 'base_anchor', noteSummary: 'Dadels · Honing · Kaneel · Vanille · Amber' },
+            { bottleId: 'swiss-arabian-shaghaf-oud', label: 'Swiss Arabian Shaghaf Oud (EDP)', layerRole: 'base_anchor', noteSummary: 'Saffraan · Oud · Roos · Praliné · Vanille' },
+          ],
+        },
+        {
+          lineName: 'European Crisp & Woody Lifts',
+          roleBadge: 'Wishlist · Crisp Lifts',
+          olfactoryLineage:
+            'Bloedsinaasappel-vetiver (Bois de Vétiver), aldehyden-sinaasappel (Allure Homme Sport), iris-tonka (Armani Code) en frisse mariene EDT’s.',
+          inspirationContext:
+            'Nauwkeurig geselecteerd om zoete vanille- en koffie-bases open te snijden.',
+          keyBottles: [
+            { bottleId: 'kl-bois-de-vetiver', label: 'Karl Lagerfeld Bois de Vétiver (EDT)', layerRole: 'top_lift', noteSummary: 'Bloedsinaasappel · Roze grapefruit · Vetiver · Ambroxan' },
+            { bottleId: 'chanel-allure-homme-sport', label: 'Chanel Allure Homme Sport (EDT)', layerRole: 'top_lift', noteSummary: 'Sinaasappel · Zeewater · Aldehyden · Tonkaboon · Muskus' },
+            { bottleId: 'armani-code', label: 'Giorgio Armani Code (EDP)', layerRole: 'base_anchor', noteSummary: 'Bergamot · Iris · Salie · Tonkaboon · Cederhout' },
+            { bottleId: 'jimmy-choo-man-aqua', label: 'Jimmy Choo Man Aqua (EDT)', layerRole: 'top_lift', noteSummary: 'Kardemom · Grapefruit · Zeewater · Salie · Patchouli' },
           ],
         },
       ],

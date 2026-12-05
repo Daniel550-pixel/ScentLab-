@@ -1,16 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useScroll, useTransform } from 'motion/react';
-import { ArrowUpRight, Droplets, Sparkles } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Clock,
+  Droplets,
+  Flame,
+  Layers,
+  Minus,
+  Plus,
+  Sparkles,
+  Wind,
+} from 'lucide-react';
 import { Fragrance, LayeringTierResult } from '../types/fragrance';
-import { computeFourTiers } from '../utils/layeringEngine';
+import {
+  ALL_LAYERING_PROFILES,
+  BASE_ANCHOR_PROFILES,
+  CuratedLayeringProfile,
+  ROTATION_CLASSICS_PROFILES,
+  TOP_LIFT_PROFILES,
+  evaluateBaseTopLiftSynergy,
+} from '../data/middleEastLayeringSystem';
 import {
   AnimatedText,
-  ContactButton,
   FadeIn,
-  LiveProjectButton,
+  GhostPillButton,
   Magnet,
+  ScentLabPrimaryButton,
 } from './showcase/MotionPrimitives';
-import { CollectionShowcaseSection } from './CollectionShowcaseSection';
+import { UnifiedCausticStage3D } from './UnifiedCausticStage3D';
+import { MacerationVaultPanel } from './MacerationVaultPanel';
+import { NicheBenchmarkRadar } from './NicheBenchmarkRadar';
 
 import heroFlaconImg from '../assets/images/hero_scentlab_flacon_1796399225097.jpg';
 import moodFreshImg from '../assets/images/mood_fresh_citrus_1795964453235.jpg';
@@ -25,6 +44,8 @@ import labelEmeraldImg from '../assets/images/vintage_emerald_label_179598282371
 const BOUTIQUE_VAULT_IMG = '/assets/aistudio/IMG_8779_03d29778.jpeg';
 
 export type StudioTargetTab =
+  | 'layering4d'
+  | 'heritage'
   | 'lab'
   | 'quiz'
   | 'matrix'
@@ -34,6 +55,8 @@ export type StudioTargetTab =
 interface StudioShowcaseViewProps {
   bottles: Fragrance[];
   partnerLookup: Record<string, Fragrance>;
+  firstSprayDates: Record<string, string>;
+  onSetFirstSprayDate: (bottleId: string, isoDate: string | null) => void;
   onOpenBottleInLab: (bottleId: string) => void;
   onOpenCombinationInLab: (
     baseId: string,
@@ -77,61 +100,91 @@ const ResilientImg: React.FC<ResilientImgProps> = ({
       src={src}
       alt={alt}
       loading={lazy ? 'lazy' : undefined}
+      referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
     />
   );
 };
 
-interface MarqueeTileData {
-  key: string;
-  bottle: Fragrance;
-  image: string;
-  tag: string;
+function buildFallbackProfile(
+  bottle: Fragrance,
+  role: 'base_anchor' | 'top_lift'
+): CuratedLayeringProfile {
+  return {
+    id: bottle.id,
+    role,
+    roleLabel: role === 'base_anchor' ? 'Custom Base Anchor' : 'Custom Top-Lift',
+    subtitle: bottle.notes.slice(0, 4).join(', ') || bottle.concentration,
+    defaultSprays: role === 'base_anchor' ? 2 : 3,
+    maxSafeSprays: role === 'base_anchor' ? 4 : 5,
+    longevityLabel: role === 'base_anchor' ? '10–12 uur' : '6–8 uur',
+    projectionLabel: bottle.temp === 'Fris' ? 'Helder & luchtig' : 'Warm & diep',
+    placementCore:
+      role === 'base_anchor'
+        ? 'Midden-borstbeen en onder kraaglijn'
+        : 'Halszijden, nek en schouderlijn',
+    characterHighlight: `${bottle.house} ${bottle.name}`,
+  };
 }
 
-function pickMoodImageForBottle(bottle: Fragrance, index: number): string {
-  const temp = bottle.temp;
-  if (temp === 'Fris') return index % 2 === 0 ? moodFreshImg : moodWoodyImg;
-  if (temp === 'Donker') return index % 2 === 0 ? moodDarkOudImg : labelObsidianImg;
-  if (temp === 'Warm') return index % 2 === 0 ? moodAmberImg : labelCrimsonImg;
-  const cycle = [
-    BOUTIQUE_VAULT_IMG,
-    moodWoodyImg,
-    labelParchmentImg,
-    moodAmberImg,
-    labelEmeraldImg,
-    moodFreshImg,
-    moodDarkOudImg,
-  ];
-  return cycle[index % cycle.length];
-}
+type MarqueeTile =
+  | {
+      kind: 'visual';
+      key: string;
+      bottle: Fragrance;
+      image: string;
+      badge: string;
+    }
+  | {
+      kind: 'note_profile';
+      key: string;
+      title: string;
+      subtitle: string;
+      notes: string[];
+      accentHex: string;
+      bottleId: string;
+      roleTag: string;
+    }
+  | {
+      kind: 'timeline';
+      key: string;
+      hourLabel: string;
+      phaseLabel: string;
+      basePct: number;
+      topPct: number;
+      sillageMeters: number;
+      summary: string;
+    };
 
-interface SignatureCardData {
+interface StickyLayeringCardData {
   indexLabel: string;
-  category: string;
+  occasionTag: string;
+  title: string;
   base: Fragrance;
-  pairing: LayeringTierResult;
+  top: Fragrance;
+  spraySpec: string;
+  bridgeSummary: string;
+  thermalNote: string;
   primaryImage: string;
   secondaryImage: string;
   heroImage: string;
 }
 
 interface StickySignatureCardProps {
-  card: SignatureCardData;
+  card: StickyLayeringCardData;
   index: number;
   totalCards: number;
-  onOpenCombinationInLab: (
-    baseId: string,
-    pairing: LayeringTierResult
-  ) => void;
+  onLoadInHeroStage: (baseId: string, topId: string) => void;
+  onOpenFull3DLab: (base: Fragrance, top: Fragrance) => void;
 }
 
 const StickySignatureCard: React.FC<StickySignatureCardProps> = ({
   card,
   index,
   totalCards,
-  onOpenCombinationInLab,
+  onLoadInHeroStage,
+  onOpenFull3DLab,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { scrollYProgress } = useScroll({
@@ -146,116 +199,129 @@ const StickySignatureCard: React.FC<StickySignatureCardProps> = ({
     <div
       ref={containerRef}
       className="sticky"
-      style={{ top: `${92 + index * 24}px` }}
+      style={{ top: `${96 + index * 28}px` }}
     >
       <motion.article
         style={{ scale }}
-        className="h-[82vh] min-h-[540px] max-h-[820px] rounded-[40px] sm:rounded-[50px] md:rounded-[60px] border-2 border-[#D7E2EA] bg-[#0C0C0C] p-4 sm:p-6 md:p-8 flex flex-col justify-between gap-4 sm:gap-6 shadow-[0_30px_80px_rgba(0,0,0,0.85)]"
+        className="h-[85vh] min-h-[540px] max-h-[820px] rounded-[40px] sm:rounded-[50px] md:rounded-[60px] border-2 border-[#D7E2EA] bg-[#0C0C0C] p-5 sm:p-7 md:p-9 flex flex-col justify-between gap-4 sm:gap-6 shadow-[0_30px_80px_rgba(0,0,0,0.88)]"
       >
+        {/* Top Row: Number, Occasion/Title, GhostPillButton CTA */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <span
               className="font-black leading-none text-[#D7E2EA] shrink-0"
-              style={{ fontSize: 'clamp(2.5rem, 6vw, 5rem)' }}
+              style={{ fontSize: 'clamp(2.5rem, 6vw, 4.75rem)' }}
             >
               {card.indexLabel}
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.22em] text-[#BBCCD7]/70 truncate">
-                {card.category} · {card.base.concentration} +{' '}
-                {card.pairing.partner.concentration}
+              <p className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.2em] text-[#BBCCD7]/75 truncate">
+                {card.occasionTag} · {card.spraySpec}
               </p>
               <h3
-                className="font-bold uppercase tracking-tight text-[#D7E2EA] truncate"
-                style={{ fontSize: 'clamp(1.25rem, 3vw, 2.25rem)' }}
+                className="font-black uppercase tracking-tight text-[#D7E2EA] truncate leading-tight"
+                style={{ fontSize: 'clamp(1.25rem, 3vw, 2.35rem)' }}
               >
-                {card.base.house} × {card.pairing.partner.house}
+                {card.title}
               </h3>
-              <p className="text-xs sm:text-sm text-[#D7E2EA]/70 truncate">
-                {card.base.name} + {card.pairing.partner.name}
+              <p className="text-xs sm:text-sm text-[#D7E2EA]/75 truncate">
+                {card.base.house} {card.base.name} + {card.top.house} {card.top.name}
               </p>
             </div>
           </div>
 
-          <LiveProjectButton
-            label="Open in 3D Lab"
-            onClick={() => onOpenCombinationInLab(card.base.id, card.pairing)}
+          <GhostPillButton
+            label="LOAD IN 3D LAB"
+            onClick={() => onLoadInHeroStage(card.base.id, card.top.id)}
           />
         </div>
 
+        {/* Bottom Two-Column Bento Grid: 40% Left Stacked / 60% Right Tall */}
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4">
           <div className="md:col-span-5 flex flex-col gap-3 sm:gap-4 min-h-0">
-            <div className="h-[clamp(130px,16vw,230px)] rounded-[28px] sm:rounded-[36px] md:rounded-[44px] overflow-hidden relative border border-white/10 bg-[#141414]">
+            {/* Top-left card: Base Anchor Notes */}
+            <div className="h-[clamp(130px,15.5vw,210px)] rounded-[30px] sm:rounded-[40px] md:rounded-[48px] overflow-hidden relative border border-[#D7E2EA]/18 bg-[#121215]">
               <ResilientImg
                 src={card.primaryImage}
-                alt={`${card.base.name} olfactorische sfeer`}
-                className="w-full h-full object-cover"
+                alt={`${card.base.name} base accord`}
+                className="w-full h-full object-cover opacity-80"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent p-4 flex flex-col justify-end">
-                <span className="text-[10px] font-mono uppercase tracking-widest text-[#BBCCD7]">
-                  Basisflacon · {card.base.temp}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0C0C0C] via-[#0C0C0C]/55 to-transparent p-4 sm:p-5 flex flex-col justify-end">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#f4d97c]">
+                  Base Anchor · {card.base.concentration}
                 </span>
-                <p className="text-sm font-semibold text-white truncate">
+                <p className="text-sm sm:text-base font-bold text-white truncate mt-0.5">
                   {card.base.name}
+                </p>
+                <p className="text-[11px] font-mono text-[#D7E2EA]/75 truncate">
+                  {card.base.notes.slice(0, 4).join(' · ')}
                 </p>
               </div>
             </div>
 
-            <div className="flex-1 min-h-[140px] rounded-[28px] sm:rounded-[36px] md:rounded-[44px] overflow-hidden relative border border-white/10 bg-[#141414]">
+            {/* Bottom-left card: Top-Lift Thermal Bridge */}
+            <div className="flex-1 min-h-[140px] rounded-[30px] sm:rounded-[40px] md:rounded-[48px] overflow-hidden relative border border-[#D7E2EA]/18 bg-[#121215]">
               <ResilientImg
                 src={card.secondaryImage}
-                alt={`${card.pairing.partner.name} label & accent`}
-                className="w-full h-full object-cover opacity-75"
+                alt={`${card.top.name} top-lift layer`}
+                className="w-full h-full object-cover opacity-65"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0C0C0C] via-[#0C0C0C]/65 to-transparent p-4 sm:p-5 flex flex-col justify-end">
-                <span className="text-[10px] font-mono uppercase tracking-widest text-[#BBCCD7]">
-                  Layering Protocol · {card.pairing.tier}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0C0C0C] via-[#0C0C0C]/75 to-black/30 p-4 sm:p-5 flex flex-col justify-end gap-1.5">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#7dd3fc]">
+                  Top-Lift · {card.top.name}
                 </span>
-                <p className="text-xs sm:text-sm text-[#D7E2EA]/90 line-clamp-2 mt-1">
-                  {card.pairing.reason}
+                <p className="text-xs sm:text-sm text-[#D7E2EA]/90 line-clamp-2 leading-snug">
+                  {card.bridgeSummary}
+                </p>
+                <p className="text-[11px] font-mono text-[#BBCCD7]/70 truncate">
+                  {card.thermalNote}
                 </p>
               </div>
             </div>
           </div>
 
+          {/* Right 60% Tall Studio Visual Card */}
           <div
-            onClick={() => onOpenCombinationInLab(card.base.id, card.pairing)}
+            onClick={() => onLoadInHeroStage(card.base.id, card.top.id)}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                onOpenCombinationInLab(card.base.id, card.pairing);
+                onLoadInHeroStage(card.base.id, card.top.id);
               }
             }}
-            className="md:col-span-7 min-h-[220px] rounded-[28px] sm:rounded-[36px] md:rounded-[44px] overflow-hidden relative border border-white/15 bg-[#121212] group cursor-pointer"
+            className="md:col-span-7 min-h-[220px] rounded-[30px] sm:rounded-[40px] md:rounded-[48px] overflow-hidden relative border border-[#D7E2EA]/20 bg-[#121215] group cursor-pointer"
           >
             <ResilientImg
               src={card.heroImage}
-              alt={`${card.base.name} en ${card.pairing.partner.name} 3D combinatie`}
+              alt={`${card.title} — ${card.base.name} + ${card.top.name}`}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0C0C0C]/90 via-[#0C0C0C]/25 to-transparent p-5 sm:p-7 flex flex-col justify-between">
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0C0C0C]/92 via-[#0C0C0C]/30 to-black/30 p-5 sm:p-7 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
-                <span className="px-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-[11px] font-mono uppercase tracking-wider text-[#D7E2EA]">
-                  {card.pairing.recommendationSource === 'excel_matrix'
-                    ? 'Excel Matrix Match'
-                    : 'ScentLab Engine Match'}
+                <span className="px-3.5 py-1 rounded-full bg-[#0C0C0C]/80 border border-[#D7E2EA]/25 text-[11px] font-mono uppercase tracking-wider text-[#D7E2EA]">
+                  {card.occasionTag}
                 </span>
-                <span className="w-10 h-10 rounded-full bg-black/60 border border-white/20 flex items-center justify-center text-[#D7E2EA] group-hover:bg-[#D7E2EA] group-hover:text-[#0C0C0C] transition-colors">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenFull3DLab(card.base, card.top);
+                  }}
+                  title="Open volledig in 3D Lab werkblad"
+                  className="w-10 h-10 rounded-full bg-[#0C0C0C]/75 border border-[#D7E2EA]/30 flex items-center justify-center text-[#D7E2EA] hover:bg-[#D7E2EA] hover:text-[#0C0C0C] transition-colors cursor-pointer"
+                >
                   <ArrowUpRight className="w-5 h-5" />
-                </span>
+                </button>
               </div>
 
               <div>
-                <p className="text-xs font-mono text-[#BBCCD7] mb-1">
-                  {card.pairing.protocol.spraysFirst} →{' '}
-                  {card.pairing.protocol.spraysSecond} ·{' '}
-                  {card.pairing.protocol.waitTime}
+                <p className="text-xs font-mono uppercase tracking-widest text-[#BBCCD7] mb-1">
+                  {card.spraySpec} · Real-Time Dual Caustic Stage
                 </p>
-                <p className="text-lg sm:text-2xl font-semibold text-white">
-                  Laad {card.base.name} &amp; {card.pairing.partner.name} direct
-                  op het 3D-podium
+                <p className="text-lg sm:text-2xl font-bold uppercase tracking-tight text-white">
+                  Projecteer {card.base.name} + {card.top.name} direct op het 3D-podium
                 </p>
               </div>
             </div>
@@ -268,7 +334,8 @@ const StickySignatureCard: React.FC<StickySignatureCardProps> = ({
 
 export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
   bottles,
-  partnerLookup,
+  firstSprayDates,
+  onSetFirstSprayDate,
   onOpenBottleInLab,
   onOpenCombinationInLab,
   onNavigateTab,
@@ -278,27 +345,133 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
     [bottles]
   );
 
-  const featuredBottle = catalogBottles[0] || bottles[0];
+  const byId = useMemo(() => {
+    const map = new Map<string, Fragrance>();
+    for (const b of catalogBottles) {
+      map.set(b.id, b);
+    }
+    return map;
+  }, [catalogBottles]);
 
-  // Build 21 verified tiles from real catalog bottles (11 Row 1 + 10 Row 2)
-  const { row1Tripled, row2Tripled } = useMemo(() => {
-    const source = catalogBottles.length > 0 ? catalogBottles : bottles;
-    const tiles: MarqueeTileData[] = Array.from({ length: 21 }, (_, idx) => {
-      const bottle = source[idx % source.length];
-      return {
-        key: `tile-${idx}-${bottle.id}`,
-        bottle,
-        image: pickMoodImageForBottle(bottle, idx),
-        tag: `${bottle.concentration} · ${bottle.temp}`,
-      };
-    });
-    const r1 = tiles.slice(0, 11);
-    const r2 = tiles.slice(11, 21);
-    return {
-      row1Tripled: [...r1, ...r1, ...r1],
-      row2Tripled: [...r2, ...r2, ...r2],
-    };
-  }, [catalogBottles, bottles]);
+  // Curated UAE Base-Heavy Anchors (all 4) & Top-Lifts (all 3)
+  const baseAnchors = useMemo(
+    () =>
+      BASE_ANCHOR_PROFILES.map((p) => byId.get(p.id)).filter(
+        (b): b is Fragrance => Boolean(b)
+      ),
+    [byId]
+  );
+
+  const topLifts = useMemo(
+    () =>
+      TOP_LIFT_PROFILES.map((p) => byId.get(p.id)).filter(
+        (b): b is Fragrance => Boolean(b)
+      ),
+    [byId]
+  );
+
+  // Everyday Classics rotation (Boss Limited, Coach Green, La Rive Extreme, La Rive Heroic)
+  const everydayClassics = useMemo(
+    () =>
+      ROTATION_CLASSICS_PROFILES.map((p) => byId.get(p.id)).filter(
+        (b): b is Fragrance => Boolean(b)
+      ),
+    [byId]
+  );
+
+  // User-created custom bottles (+ NIEUWE FLES)
+  const customCreatedBottles = useMemo(
+    () => catalogBottles.filter((b) => b.provenance === 'custom'),
+    [catalogBottles]
+  );
+
+  const [heroStageMode, setHeroStageMode] = useState<'solo' | 'dual'>('solo');
+  const [heroSoloId, setHeroSoloId] = useState<string>('fa-liquid-brun');
+  const [heroBaseId, setHeroBaseId] = useState<string>('fa-liquid-brun');
+  const [heroTopId, setHeroTopId] = useState<string>('alhambra-jean-lowe-azure');
+  const [showEverydayClassics, setShowEverydayClassics] = useState(false);
+
+  const [baseSprays, setBaseSprays] = useState(2);
+  const [topSprays, setTopSprays] = useState(3);
+
+  const activeHeroBase = useMemo(
+    () => byId.get(heroBaseId) || baseAnchors[0] || catalogBottles[0],
+    [byId, heroBaseId, baseAnchors, catalogBottles]
+  );
+
+  const activeHeroTop = useMemo(
+    () => byId.get(heroTopId) || topLifts[0] || catalogBottles[1] || activeHeroBase,
+    [byId, heroTopId, topLifts, catalogBottles, activeHeroBase]
+  );
+
+  const activeSoloBottle = useMemo(
+    () => byId.get(heroSoloId) || activeHeroBase,
+    [byId, heroSoloId, activeHeroBase]
+  );
+
+  // Automatically surface custom bottles if user adds one while in showcase
+  useEffect(() => {
+    if (customCreatedBottles.length > 0) {
+      const latest = customCreatedBottles[0];
+      setHeroSoloId(latest.id);
+    }
+  }, [customCreatedBottles.length]);
+
+  const activeBaseProfile = useMemo(
+    () =>
+      ALL_LAYERING_PROFILES.find((p) => p.id === activeHeroBase?.id) ||
+      buildFallbackProfile(activeHeroBase, 'base_anchor'),
+    [activeHeroBase]
+  );
+
+  const activeTopProfile = useMemo(
+    () =>
+      ALL_LAYERING_PROFILES.find((p) => p.id === activeHeroTop?.id) ||
+      buildFallbackProfile(activeHeroTop, 'top_lift'),
+    [activeHeroTop]
+  );
+
+  const heroSynergy = useMemo(() => {
+    if (!activeHeroBase || !activeHeroTop) return null;
+    return evaluateBaseTopLiftSynergy(
+      activeHeroBase,
+      activeHeroTop,
+      activeBaseProfile,
+      activeTopProfile,
+      baseSprays,
+      topSprays,
+      2.0,
+      'golden'
+    );
+  }, [
+    activeHeroBase,
+    activeHeroTop,
+    activeBaseProfile,
+    activeTopProfile,
+    baseSprays,
+    topSprays,
+  ]);
+
+  const handleSelectBottlePill = (bottle: Fragrance) => {
+    setHeroSoloId(bottle.id);
+    const curated = ALL_LAYERING_PROFILES.find((p) => p.id === bottle.id);
+    if (curated?.role === 'top_lift' || (!curated && bottle.temp === 'Fris')) {
+      setHeroTopId(bottle.id);
+    } else {
+      setHeroBaseId(bottle.id);
+    }
+  };
+
+  const handleLoadPairIntoHeroStage = (baseId: string, topId: string) => {
+    setHeroBaseId(baseId);
+    setHeroTopId(topId);
+    setHeroSoloId(baseId);
+    setHeroStageMode('dual');
+    const heroEl = document.getElementById('hero-studio-stage');
+    if (heroEl) {
+      heroEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   // Scroll-driven opposing horizontal marquee offset
   const marqueeRef = useRef<HTMLElement | null>(null);
@@ -329,226 +502,486 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
     };
   }, []);
 
-  // Build 3 signature combinations directly from SCENTLAB catalog + layeringEngine
-  const signatureCards: SignatureCardData[] = useMemo(() => {
-    const candidates = catalogBottles.slice(0, 12);
-    const chosen: SignatureCardData[] = [];
-    const mediaPairs = [
+  // Build Dual-Track Marquee items mixing studio close-ups, raw note profiles, and 12h Wear Timeline cards
+  const { row1Tripled, row2Tripled } = useMemo(() => {
+    const milestones = [
+      { h: 0, label: '0h · Opening Spray' },
+      { h: 2, label: '2h · Heart Emergence' },
+      { h: 6, label: '6h · Warm Dry-Down' },
+      { h: 10, label: '10h+ · Skin Persistence' },
+    ];
+
+    const timelineTiles: MarqueeTile[] =
+      activeHeroBase && activeHeroTop
+        ? milestones.map((m) => {
+            const evalAtHour = evaluateBaseTopLiftSynergy(
+              activeHeroBase,
+              activeHeroTop,
+              activeBaseProfile,
+              activeTopProfile,
+              baseSprays,
+              topSprays,
+              m.h,
+              'golden'
+            );
+            return {
+              kind: 'timeline',
+              key: `tl-${m.h}-${activeHeroBase.id}-${activeHeroTop.id}`,
+              hourLabel: m.label,
+              phaseLabel: evalAtHour.sillageLabel,
+              basePct: evalAtHour.baseIntensityPct,
+              topPct: evalAtHour.topIntensityPct,
+              sillageMeters: evalAtHour.sillageRadiusMeters,
+              summary: evalAtHour.phaseDescription,
+            };
+          })
+        : [];
+
+    const noteProfiles: MarqueeTile[] = [
       {
-        primary: moodFreshImg,
-        secondary: labelObsidianImg,
-        hero: heroFlaconImg,
+        kind: 'note_profile',
+        key: 'np-bourbon',
+        title: 'Bourbon Vanilla & Praliné',
+        subtitle: 'Liquid Brun · French Avenue',
+        notes: ['Bourbon Vanille', 'Kaneel', 'Kardemom', 'Guaiachout'],
+        accentHex: '#B45309',
+        bottleId: 'fa-liquid-brun',
+        roleTag: 'Base Anchor · 01',
       },
       {
-        primary: moodAmberImg,
-        secondary: labelCrimsonImg,
-        hero: BOUTIQUE_VAULT_IMG,
+        kind: 'note_profile',
+        key: 'np-cognac',
+        title: 'Cognac & Raspberry Extrait',
+        subtitle: 'Royal Blend Séquoia · Extrait',
+        notes: ['Boozy Cognac', 'Framboos', 'Eikenmos', 'Sandelhout'],
+        accentHex: '#7C2D12',
+        bottleId: 'fa-royal-blend-sequoia',
+        roleTag: 'Base Anchor · 02',
       },
       {
-        primary: moodDarkOudImg,
-        secondary: labelEmeraldImg,
-        hero: moodWoodyImg,
+        kind: 'note_profile',
+        key: 'np-qahwa',
+        title: 'Roasted Qahwa Coffee',
+        subtitle: 'Khamrah Qahwa · Lattafa',
+        notes: ['Gebrande Koffie', 'Dadels', 'Tonka', 'Benzoë'],
+        accentHex: '#92400E',
+        bottleId: 'lattafa-khamrah-qahwa',
+        roleTag: 'Base Anchor · 04',
+      },
+      {
+        kind: 'note_profile',
+        key: 'np-mandarin',
+        title: 'Mandarin & Fresh Ginger',
+        subtitle: 'Jean Lowe Azure · Maison Alhambra',
+        notes: ['Mandarijn', 'Bergamot', 'Verse Gember', 'Ambergris'],
+        accentHex: '#0EA5E9',
+        bottleId: 'alhambra-jean-lowe-azure',
+        roleTag: 'Top-Lift · 01',
+      },
+      {
+        kind: 'note_profile',
+        key: 'np-blacktea',
+        title: 'Black Tea & Ambroxan',
+        subtitle: 'Marwa · Arabiyat Prestige',
+        notes: ['Zwarte Thee', 'Gember', 'Bergamot', 'Ambroxan'],
+        accentHex: '#38BDF8',
+        bottleId: 'arabiyat-marwa',
+        roleTag: 'Top-Lift · 03',
       },
     ];
 
-    for (let i = 0; i < candidates.length && chosen.length < 3; i++) {
-      const base = candidates[i * 3] || candidates[i];
-      if (!base) continue;
-      if (chosen.some((c) => c.base.id === base.id)) continue;
-      const tiers = computeFourTiers(base, bottles, partnerLookup, false);
-      const preferred =
-        tiers.find((t) => t.tier === 'BEST') ||
-        tiers.find((t) => t.tier === 'BETER') ||
-        tiers[0];
-      if (!preferred) continue;
+    const visualPool: Array<{ id: string; img: string; badge: string }> = [
+      { id: 'fa-liquid-brun', img: moodAmberImg, badge: 'Base Anchor · 12h+ Warmth' },
+      { id: 'alhambra-jean-lowe-azure', img: moodFreshImg, badge: 'Top-Lift · Crisp Citrus' },
+      { id: 'fa-royal-blend-sequoia', img: heroFlaconImg, badge: 'Extrait · Boozy Cognac' },
+      { id: 'fa-vulcan-feu', img: labelCrimsonImg, badge: 'Top-Lift · Mango Fire' },
+      { id: 'lattafa-khamrah-qahwa', img: moodDarkOudImg, badge: 'Base Anchor · Arabica Qahwa' },
+      { id: 'arabiyat-marwa', img: labelObsidianImg, badge: 'Top-Lift · Tea & Ambroxan' },
+      { id: 'lattafa-asad-bourbon', img: BOUTIQUE_VAULT_IMG, badge: 'Base Anchor · Spiced Amber' },
+      { id: 'coach-green', img: moodWoodyImg, badge: 'Everyday · Green Kiwi' },
+    ];
 
-      const media = mediaPairs[chosen.length];
-      chosen.push({
-        indexLabel: `0${chosen.length + 1}`,
-        category: `${preferred.tier} Layering Signature`,
-        base,
-        pairing: preferred,
-        primaryImage: media.primary,
-        secondaryImage: media.secondary,
-        heroImage: media.hero,
-      });
-    }
+    const visualTiles: MarqueeTile[] = visualPool
+      .map((entry, idx) => {
+        const b = byId.get(entry.id) || catalogBottles[idx % Math.max(1, catalogBottles.length)];
+        if (!b) return null;
+        return {
+          kind: 'visual' as const,
+          key: `vis-${entry.id}-${idx}`,
+          bottle: b,
+          image: entry.img,
+          badge: entry.badge,
+        };
+      })
+      .filter((t): t is Extract<MarqueeTile, { kind: 'visual' }> => Boolean(t));
 
-    return chosen;
-  }, [catalogBottles, bottles, partnerLookup]);
+    const r1: MarqueeTile[] = [
+      visualTiles[0],
+      timelineTiles[0],
+      noteProfiles[0],
+      visualTiles[1],
+      timelineTiles[1],
+      noteProfiles[3],
+      visualTiles[2],
+    ].filter(Boolean);
 
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
+    const r2: MarqueeTile[] = [
+      noteProfiles[1],
+      visualTiles[4],
+      timelineTiles[2],
+      noteProfiles[4],
+      visualTiles[5],
+      timelineTiles[3],
+      noteProfiles[2],
+      visualTiles[3],
+    ].filter(Boolean);
 
-  const services: {
-    num: string;
-    title: string;
-    description: string;
-    targetTab: StudioTargetTab;
-    actionLabel: string;
-  }[] = [
+    return {
+      row1Tripled: [...r1, ...r1, ...r1],
+      row2Tripled: [...r2, ...r2, ...r2],
+    };
+  }, [
+    activeHeroBase,
+    activeHeroTop,
+    activeBaseProfile,
+    activeTopProfile,
+    baseSprays,
+    topSprays,
+    byId,
+    catalogBottles,
+  ]);
+
+  // 3 Sticky-Stacking Layering Combinations
+  const stickyLayeringCards: StickyLayeringCardData[] = useMemo(() => {
+    const seq = byId.get('fa-royal-blend-sequoia') || activeHeroBase;
+    const azure = byId.get('alhambra-jean-lowe-azure') || activeHeroTop;
+    const brun = byId.get('fa-liquid-brun') || activeHeroBase;
+    const vulcan = byId.get('fa-vulcan-feu') || activeHeroTop;
+    const qahwa = byId.get('lattafa-khamrah-qahwa') || activeHeroBase;
+    const marwa = byId.get('arabiyat-marwa') || activeHeroTop;
+
+    return [
+      {
+        indexLabel: '01',
+        occasionTag: 'Crisp Winter Daytime / Office',
+        title: 'COGNAC & MANDARIN LIFT',
+        base: seq,
+        top: azure,
+        spraySpec: '1× Sternum Base · 3× Neck/Collar Lift',
+        bridgeSummary:
+          'Sprankelende mandarijn en scherpe gember uit Jean Lowe Azure openen het boozy cognac-framboos Extrait van Séquoia voor gecontroleerde dag-projectie.',
+        thermalNote: 'Borstbeen (1× Séquoia) + Halszijden & pols (3× Azure)',
+        primaryImage: moodDarkOudImg,
+        secondaryImage: moodFreshImg,
+        heroImage: heroFlaconImg,
+      },
+      {
+        indexLabel: '02',
+        occasionTag: 'Evening & Cold Night Projection',
+        title: 'BOURBON & FIERY GINGER',
+        base: brun,
+        top: vulcan,
+        spraySpec: '2× Chest Base · 3× Collar/Neck Lift',
+        bridgeSummary:
+          'Sappige mango en gember uit Vulcan Feu elektrificeren de romige bourbon vanille en praliné van Liquid Brun tot een magnetische avondsillage.',
+        thermalNote: 'Midden-borst (2× Liquid Brun) + Schouder & kraag (3× Vulcan Feu)',
+        primaryImage: moodAmberImg,
+        secondaryImage: labelCrimsonImg,
+        heroImage: BOUTIQUE_VAULT_IMG,
+      },
+      {
+        indexLabel: '03',
+        occasionTag: 'Deep Cold Weather & Long Sillage',
+        title: 'QAHWA & BLACK TEA CLARITY',
+        base: qahwa,
+        top: marwa,
+        spraySpec: '2× Sternum Base · 3× Outerwear Lift',
+        bridgeSummary:
+          'Droge zwarte thee en zuiver ambroxan uit Marwa geven architecturale zuurstof aan de diep gebrande koffie, dadels en benzoë van Khamrah Qahwa.',
+        thermalNote: 'Onder kledinglaag (2× Qahwa) + Buitenkraag (3× Marwa)',
+        primaryImage: labelParchmentImg,
+        secondaryImage: labelObsidianImg,
+        heroImage: moodWoodyImg,
+      },
+    ];
+  }, [byId, activeHeroBase, activeHeroTop]);
+
+  const heritageEntries = [
     {
       num: '01',
-      title: '3D Flacon Vitrine',
+      title: 'FRAGRANCE WORLD & FRENCH AVENUE',
+      meta: 'Dubai, UAE · Prestige Extraction Line',
       description:
-        'Interactieve Three.js flacons op een notenhouten podium met dynamische vloeistofhoogte, vintage labeltexturen, moodboard-licht en subtiele atelier-akoestiek.',
-      targetTab: 'lab',
-      actionLabel: 'Open Vitrine',
+        'Luxe divisie uit Dubai gespecialiseerd in geconcentreerde hars- en gourmand-composities: Liquid Brun (bourbon vanille & praliné), Royal Blend Séquoia (cognac Extrait) en Vulcan Feu (mango & scherpe gember).',
+      bottleId: 'fa-liquid-brun',
     },
     {
       num: '02',
-      title: 'Layering Matrix',
+      title: 'LATTAFA PERFUMES',
+      meta: 'Dubai, UAE · Opgericht 1980 door Sheikh Shahid Ahmad',
       description:
-        'Vier wetenschappelijk opgebouwde combinatieniveaus (GOED, BETER, BEST, GLOEDNIEUW) die Excel-matrixdata verbinden met actuele olfactorische chemie.',
-      targetTab: 'matrix',
-      actionLabel: 'Bekijk Matrix',
+        'Pijler van de Emiratische parfumerie met diepe Base-Heavy Anchors zoals Khamrah Qahwa (gebrande Arabica-koffie, dadels, tonka) en Asad Bourbon (gekruide zoete amber & bourbon vanille).',
+      bottleId: 'lattafa-khamrah-qahwa',
     },
     {
       num: '03',
-      title: 'Concentratie & Radar',
+      title: 'MAISON ALHAMBRA',
+      meta: 'Lattafa Sister House · Citrus & Mineral Lift',
       description:
-        'Zes-assige geurnotenbalans, seizoensgebonden temperatuurheatmaps en vluchtigheidscurves van Eau de Cologne tot Extrait de Parfum.',
-      targetTab: 'concentration',
-      actionLabel: 'Bekijk Analyse',
+        'Gespecialiseerd in heldere, snijdende Top-Lift profielen die zware winterbases moeiteloos verlichten—aangevoerd door Jean Lowe Azure met mandarijn, bergamot, verse gember en ambergris.',
+      bottleId: 'alhambra-jean-lowe-azure',
     },
     {
       num: '04',
-      title: 'Spray Protocol HUD',
+      title: 'ARABIYAT PRESTIGE & EVERYDAY ROTATION',
+      meta: 'My Perfumes Group (1993) · European Classics',
       description:
-        'Interactieve 3D-mannequin met selecteerbare hartslagpunten (nek, polsen, achter oren, borst) om de ideale verstuiving en projectie te berekenen.',
-      targetTab: 'lab',
-      actionLabel: 'Naar Protocol HUD',
-    },
-    {
-      num: '05',
-      title: 'AI Harmony & Journal',
-      description:
-        'Kwalitatieve Gemini-harmonierapporten gecombineerd met persoonlijke draagherinneringen, levensduurlogs en sensorische kleurenpaletten.',
-      targetTab: 'tester',
-      actionLabel: 'Open Combi Tester',
+        'Zwarte thee en transparante ambroxan-structuur van Arabiyat Prestige Marwa (Dubai), naast dagelijkse Europese rotatieklassiekers als Boss Bottled Limited, Coach Green en La Rive Extreme Story & Heroic Man.',
+      bottleId: 'arabiyat-marwa',
     },
   ];
+
+  const visiblePillBottles = useMemo(() => {
+    const core = [...baseAnchors, ...topLifts];
+    const extra = showEverydayClassics ? everydayClassics : [];
+    const merged = [...customCreatedBottles, ...core, ...extra];
+    const seen = new Set<string>();
+    return merged.filter((b) => {
+      if (seen.has(b.id)) return false;
+      seen.add(b.id);
+      return true;
+    });
+  }, [baseAnchors, topLifts, everydayClassics, showEverydayClassics, customCreatedBottles]);
+
+  const activeStageBottle =
+    heroStageMode === 'dual' ? activeHeroBase : activeSoloBottle;
 
   return (
     <div
       className="font-kanit bg-[#0C0C0C] text-[#D7E2EA]"
       style={{ overflowX: 'clip' }}
     >
-      {/* 1. HERO SECTION */}
+      {/* 1. HERO 3D STUDIO STAGE */}
       <section
-        className="min-h-[calc(100vh-61px)] flex flex-col justify-between relative"
+        id="hero-studio-stage"
+        className="min-h-[calc(100vh-64px)] flex flex-col justify-between relative bg-[#0C0C0C]"
         style={{ overflowX: 'clip' }}
       >
-        <FadeIn delay={0} y={-20} as="header">
-          <div className="flex items-center justify-between px-6 md:px-10 pt-6 md:pt-8">
-            <button
-              type="button"
-              onClick={() => scrollToSection('showcase-about')}
-              className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] hover:opacity-70 transition-opacity duration-200 cursor-pointer"
-            >
-              Over
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('showcase-services')}
-              className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] hover:opacity-70 transition-opacity duration-200 cursor-pointer"
-            >
-              Capabilities
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('showcase-projects')}
-              className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] hover:opacity-70 transition-opacity duration-200 cursor-pointer"
-            >
-              Signatuur
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('lab')}
-              className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] hover:opacity-70 transition-opacity duration-200 cursor-pointer"
-            >
-              3D Lab
-            </button>
-          </div>
-        </FadeIn>
+        {/* Semantic Monumental H1 synced with Three.js refracted optical plane */}
+        <h1 className="sr-only hero-heading text-[14vw] sm:text-[15vw] md:text-[16vw] lg:text-[17.5vw] font-black uppercase tracking-tight leading-none whitespace-nowrap w-full">
+          SCENTLAB
+        </h1>
 
-        <div className="overflow-hidden w-full px-2 sm:px-4">
-          <FadeIn delay={0.15} y={40}>
-            <h1 className="hero-heading font-black uppercase tracking-tight leading-none whitespace-nowrap w-full text-center text-[14vw] sm:text-[15vw] md:text-[16vw] lg:text-[17.5vw] mt-6 sm:mt-4 md:-mt-5 select-none">
-              SCENTLAB
-            </h1>
-          </FadeIn>
-        </div>
+        {/* Centerpiece Interactive 3D Caustic Pedestal wrapped in smooth drag-safe Magnet */}
+        <div className="relative flex-1 flex flex-col items-center justify-center w-full pt-2">
+          <Magnet
+            padding={150}
+            strength={3}
+            activeTransition="transform 0.3s ease-out"
+            inactiveTransition="transform 0.6s ease-in-out"
+            className="w-full"
+          >
+            {activeStageBottle && (
+              <UnifiedCausticStage3D
+                mode={heroStageMode}
+                bottle={activeStageBottle}
+                partnerBottle={heroStageMode === 'dual' ? activeHeroTop : null}
+                monumentalText="SCENTLAB"
+                showMonumentalText={true}
+                enableOrbit={true}
+                enableZoom={false}
+                lightingWarmth={heroSynergy?.lightingWarmth ?? 0.52}
+                tiltDeg={14}
+                backdropColorHex="#0C0C0C"
+                textColorHex="#BBCCD7"
+                onBottleClick={(id) => onOpenBottleInLab(id)}
+                className="h-[440px] sm:h-[520px] lg:h-[590px]"
+              />
+            )}
+          </Magnet>
 
-        {/* Centered Magnetic Hero Flacon */}
-        <div className="absolute left-1/2 -translate-x-1/2 z-10 w-[260px] sm:w-[340px] md:w-[410px] lg:w-[470px] top-1/2 -translate-y-1/2 sm:top-auto sm:translate-y-0 sm:bottom-0 pointer-events-auto">
-          <FadeIn delay={0.6} y={30}>
-            <Magnet
-              padding={150}
-              strength={3}
-              activeTransition="transform 0.3s ease-out"
-              inactiveTransition="transform 0.6s ease-in-out"
-            >
+          {/* Compact Mode Switcher + Magnet-wrapped Bottle Selector Strip */}
+          <div className="relative z-20 -mt-2 mb-3 px-4 flex flex-col items-center gap-2.5 max-w-6xl w-full">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="inline-flex items-center p-0.5 rounded-full bg-[#131316] border border-[#D7E2EA]/20">
+                <button
+                  type="button"
+                  onClick={() => setHeroStageMode('solo')}
+                  className={`px-3.5 py-1 rounded-full text-[11px] font-mono uppercase tracking-wider transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    heroStageMode === 'solo'
+                      ? 'bg-[#D7E2EA] text-[#0C0C0C] font-semibold'
+                      : 'text-[#BBCCD7]/75 hover:text-white'
+                  }`}
+                >
+                  SOLO STUDIO
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHeroStageMode('dual')}
+                  className={`px-3.5 py-1 rounded-full text-[11px] font-mono uppercase tracking-wider transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    heroStageMode === 'dual'
+                      ? 'bg-[#D7E2EA] text-[#0C0C0C] font-semibold'
+                      : 'text-[#BBCCD7]/75 hover:text-white'
+                  }`}
+                >
+                  DUAL CAUSTIC LAYERING
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() =>
-                  featuredBottle
-                    ? onOpenBottleInLab(featuredBottle.id)
-                    : onNavigateTab('lab')
-                }
-                title="Open uitgelichte flacon in het 3D Laboratorium"
-                className="block w-full relative group cursor-pointer focus:outline-none"
+                onClick={() => setShowEverydayClassics((prev) => !prev)}
+                className={`px-3.5 py-1 rounded-full text-[11px] font-mono uppercase tracking-wider border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  showEverydayClassics
+                    ? 'bg-[#22c55e]/15 text-[#bbf7d0] border-[#22c55e]/45'
+                    : 'bg-[#131316] text-[#BBCCD7]/75 border-[#D7E2EA]/20 hover:border-[#D7E2EA]/45'
+                }`}
               >
-                <div className="relative rounded-t-3xl overflow-hidden">
-                  <ResilientImg
-                    src={heroFlaconImg}
-                    alt="SCENTLAB Signature Flacon in 3D"
-                    className="w-full h-auto object-cover mix-blend-lighten opacity-95 group-hover:scale-[1.02] transition-transform duration-500"
-                  />
-                  <div
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 50% 42%, transparent 45%, #0C0C0C 92%)',
-                    }}
-                  />
-                </div>
+                {showEverydayClassics
+                  ? 'EVERYDAY CLASSICS: ON (4)'
+                  : '+ EVERYDAY CLASSICS (4)'}
               </button>
+
+              {heroStageMode === 'dual' && activeHeroBase && activeHeroTop && (
+                <span className="px-3 py-1 rounded-full bg-[#131316] border border-[#D7E2EA]/15 text-[11px] font-mono text-[#D7E2EA]/85">
+                  {activeHeroBase.name} × {activeHeroTop.name}
+                </span>
+              )}
+            </div>
+
+            <Magnet
+              padding={60}
+              strength={10}
+              activeTransition="transform 0.25s ease-out"
+              inactiveTransition="transform 0.5s ease-in-out"
+              className="flex flex-wrap items-center justify-center gap-1.5"
+            >
+              {visiblePillBottles.map((item) => {
+                const isSelected =
+                  heroStageMode === 'dual'
+                    ? activeHeroBase?.id === item.id || activeHeroTop?.id === item.id
+                    : activeSoloBottle?.id === item.id;
+                const role =
+                  ALL_LAYERING_PROFILES.find((p) => p.id === item.id)?.role ||
+                  (item.temp === 'Fris' ? 'top_lift' : 'base_anchor');
+                const isCustom = item.provenance === 'custom';
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectBottlePill(item)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-mono border transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-[#D7E2EA] text-[#0C0C0C] border-[#D7E2EA] font-semibold'
+                        : 'bg-[#131316]/90 text-[#D7E2EA]/80 border-[#D7E2EA]/18 hover:border-[#D7E2EA]/50'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full border border-white/30 shrink-0"
+                      style={{ backgroundColor: item.tint }}
+                    />
+                    <span>{item.name}</span>
+                    <span
+                      className={`text-[9px] uppercase px-1.5 py-0.2 rounded ${
+                        isSelected
+                          ? 'bg-[#0C0C0C]/15 text-[#0C0C0C]'
+                          : role === 'top_lift'
+                          ? 'text-[#7dd3fc]'
+                          : 'text-[#f4d97c]'
+                      }`}
+                    >
+                      {isCustom ? 'CUSTOM' : role === 'top_lift' ? 'LIFT' : 'BASE'}
+                    </span>
+                  </button>
+                );
+              })}
             </Magnet>
-          </FadeIn>
+          </div>
         </div>
 
         {/* Hero Bottom Bar */}
-        <div className="px-6 md:px-10 pb-7 sm:pb-8 md:pb-10 flex justify-between items-end relative z-20 gap-4">
-          <FadeIn delay={0.35} y={20}>
+        <div className="px-6 md:px-10 pb-7 sm:pb-8 md:pb-10 flex flex-wrap justify-between items-end relative z-20 gap-5">
+          <FadeIn delay={0.35} y={20} className="flex flex-col gap-3">
             <p
-              className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[160px] sm:max-w-[220px] md:max-w-[260px]"
+              className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[300px]"
               style={{ fontSize: 'clamp(0.75rem, 1.4vw, 1.5rem)' }}
             >
-              a 3d perfume studio crafted for layering, spatial scent &amp; rituals
+              A 3D PERFUME STUDIO CRAFTED FOR BASE-HEAVY + TOP-LIFT LAYERING &amp; SPATIAL SCENT
             </p>
+
+            {/* Live Spray Ratio Stepper */}
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#131316] border border-[#D7E2EA]/20">
+                <span className="text-[#f4d97c] uppercase tracking-wider">BASE</span>
+                <button
+                  type="button"
+                  aria-label="Minder basis-sprays"
+                  onClick={() => setBaseSprays((s) => Math.max(1, s - 1))}
+                  className="w-5 h-5 rounded-full border border-[#D7E2EA]/25 flex items-center justify-center hover:bg-[#D7E2EA]/15 cursor-pointer"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <span className="w-3 text-center font-semibold text-white">{baseSprays}</span>
+                <button
+                  type="button"
+                  aria-label="Meer basis-sprays"
+                  onClick={() => setBaseSprays((s) => Math.min(4, s + 1))}
+                  className="w-5 h-5 rounded-full border border-[#D7E2EA]/25 flex items-center justify-center hover:bg-[#D7E2EA]/15 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#131316] border border-[#D7E2EA]/20">
+                <span className="text-[#7dd3fc] uppercase tracking-wider">LIFT</span>
+                <button
+                  type="button"
+                  aria-label="Minder top-lift sprays"
+                  onClick={() => setTopSprays((s) => Math.max(1, s - 1))}
+                  className="w-5 h-5 rounded-full border border-[#D7E2EA]/25 flex items-center justify-center hover:bg-[#D7E2EA]/15 cursor-pointer"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <span className="w-3 text-center font-semibold text-white">{topSprays}</span>
+                <button
+                  type="button"
+                  aria-label="Meer top-lift sprays"
+                  onClick={() => setTopSprays((s) => Math.min(5, s + 1))}
+                  className="w-5 h-5 rounded-full border border-[#D7E2EA]/25 flex items-center justify-center hover:bg-[#D7E2EA]/15 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+
+              {heroSynergy && (
+                <span className="px-3 py-1.5 rounded-full bg-[#131316] border border-[#D7E2EA]/15 text-[#BBCCD7]">
+                  Sillage ~{heroSynergy.sillageRadiusMeters}m · Balans {heroSynergy.contrastBalancePct}%
+                </span>
+              )}
+            </div>
           </FadeIn>
 
           <FadeIn delay={0.5} y={20}>
-            <ContactButton
-              label="Open 3D Lab"
-              onClick={() => onNavigateTab('lab')}
+            <ScentLabPrimaryButton
+              label="OPEN 3D LAB"
+              onClick={() =>
+                activeStageBottle
+                  ? onOpenBottleInLab(activeStageBottle.id)
+                  : onNavigateTab('lab')
+              }
             />
           </FadeIn>
         </div>
       </section>
 
-      {/* 2. SCROLL-DRIVEN OPPOSING MARQUEE SECTION */}
+      {/* 2. OLFACTORY DUAL-TRACK SCROLL MARQUEE (#0C0C0C) */}
       <section
         ref={marqueeRef}
         className="bg-[#0C0C0C] pt-24 sm:pt-32 md:pt-40 pb-10 overflow-hidden"
       >
         <div className="flex flex-col gap-3">
-          {/* Row 1 -> moves RIGHT */}
+          {/* Row 1 -> shifts RIGHT */}
           <div
             className="flex gap-3 w-max"
             style={{
@@ -556,43 +989,130 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
               willChange: 'transform',
             }}
           >
-            {row1Tripled.map((tile, idx) => (
-              <button
-                key={`r1-${idx}-${tile.key}`}
-                type="button"
-                onClick={() => onOpenBottleInLab(tile.bottle.id)}
-                className="w-[420px] h-[270px] shrink-0 rounded-2xl overflow-hidden relative group border border-white/10 bg-[#141414] text-left cursor-pointer"
-              >
-                <ResilientImg
-                  src={tile.image}
-                  alt={`${tile.bottle.house} ${tile.bottle.name}`}
-                  lazy
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-5 flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/55 border border-white/15 text-[#D7E2EA]">
-                      {tile.tag}
-                    </span>
-                    <span
-                      className="w-3 h-3 rounded-full border border-white/30"
-                      style={{ backgroundColor: tile.bottle.tint }}
+            {row1Tripled.map((tile, idx) => {
+              if (tile.kind === 'visual') {
+                return (
+                  <button
+                    key={`r1-${idx}-${tile.key}`}
+                    type="button"
+                    onClick={() => onOpenBottleInLab(tile.bottle.id)}
+                    className="w-[420px] h-[270px] shrink-0 rounded-2xl overflow-hidden relative group border border-[#D7E2EA]/15 bg-[#121215] text-left cursor-pointer"
+                  >
+                    <ResilientImg
+                      src={tile.image}
+                      alt={`${tile.bottle.house} ${tile.bottle.name}`}
+                      lazy
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/30 to-transparent p-5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15 text-[#D7E2EA]">
+                          {tile.badge}
+                        </span>
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/35"
+                          style={{ backgroundColor: tile.bottle.tint }}
+                        />
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-mono uppercase tracking-widest text-[#BBCCD7]">
+                          {tile.bottle.house}
+                        </p>
+                        <p className="text-lg font-bold text-white truncate">
+                          {tile.bottle.name}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              }
+
+              if (tile.kind === 'note_profile') {
+                return (
+                  <button
+                    key={`r1-${idx}-${tile.key}`}
+                    type="button"
+                    onClick={() => onOpenBottleInLab(tile.bottleId)}
+                    className="w-[420px] h-[270px] shrink-0 rounded-2xl border border-[#D7E2EA]/15 bg-[#121215] p-6 flex flex-col justify-between text-left hover:border-[#D7E2EA]/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-mono uppercase tracking-widest text-[#BBCCD7]/80">
+                        {tile.roleTag}
+                      </span>
+                      <span
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: tile.accentHex }}
+                      />
+                    </div>
+                    <div>
+                      <p className="text-xs font-mono text-[#BBCCD7]/65 uppercase tracking-wider">
+                        {tile.subtitle}
+                      </p>
+                      <h3 className="text-2xl font-bold uppercase tracking-tight text-white mt-1">
+                        {tile.title}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {tile.notes.map((n) => (
+                        <span
+                          key={n}
+                          className="px-2.5 py-1 rounded-full bg-[#0C0C0C] border border-[#D7E2EA]/15 text-[11px] font-mono text-[#D7E2EA]"
+                        >
+                          {n}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={`r1-${idx}-${tile.key}`}
+                  type="button"
+                  onClick={() => onNavigateTab('layering4d')}
+                  className="w-[420px] h-[270px] shrink-0 rounded-2xl border border-[#D7E2EA]/15 bg-[#121215] p-6 flex flex-col justify-between text-left hover:border-[#D7E2EA]/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#f4d97c]">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{tile.hourLabel}</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-[#BBCCD7]">
+                      ~{tile.sillageMeters}m · {tile.phaseLabel}
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-[11px] font-mono uppercase tracking-widest text-[#BBCCD7]">
-                      {tile.bottle.house}
-                    </p>
-                    <p className="text-lg font-bold text-white truncate">
-                      {tile.bottle.name}
-                    </p>
+
+                  <p className="text-sm text-[#D7E2EA]/85 line-clamp-2 leading-relaxed">
+                    {tile.summary}
+                  </p>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="text-[#f4d97c]">
+                        BASE ANCHOR {tile.basePct}%
+                      </span>
+                      <span className="text-[#7dd3fc]">
+                        TOP-LIFT {tile.topPct}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[#0C0C0C] overflow-hidden flex">
+                      <div
+                        className="h-full bg-[#d4af37]"
+                        style={{ width: `${Math.round((tile.basePct / (tile.basePct + tile.topPct)) * 100)}%` }}
+                      />
+                      <div
+                        className="h-full bg-[#38bdf8]"
+                        style={{ width: `${Math.round((tile.topPct / (tile.basePct + tile.topPct)) * 100)}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Row 2 -> moves LEFT */}
+          {/* Row 2 -> shifts LEFT */}
           <div
             className="flex gap-3 w-max"
             style={{
@@ -600,151 +1120,212 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
               willChange: 'transform',
             }}
           >
-            {row2Tripled.map((tile, idx) => (
-              <button
-                key={`r2-${idx}-${tile.key}`}
-                type="button"
-                onClick={() => onOpenBottleInLab(tile.bottle.id)}
-                className="w-[420px] h-[270px] shrink-0 rounded-2xl overflow-hidden relative group border border-white/10 bg-[#141414] text-left cursor-pointer"
-              >
-                <ResilientImg
-                  src={tile.image}
-                  alt={`${tile.bottle.house} ${tile.bottle.name}`}
-                  lazy
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-5 flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/55 border border-white/15 text-[#D7E2EA]">
-                      {tile.tag}
-                    </span>
-                    <span
-                      className="w-3 h-3 rounded-full border border-white/30"
-                      style={{ backgroundColor: tile.bottle.tint }}
+            {row2Tripled.map((tile, idx) => {
+              if (tile.kind === 'visual') {
+                return (
+                  <button
+                    key={`r2-${idx}-${tile.key}`}
+                    type="button"
+                    onClick={() => onOpenBottleInLab(tile.bottle.id)}
+                    className="w-[420px] h-[270px] shrink-0 rounded-2xl overflow-hidden relative group border border-[#D7E2EA]/15 bg-[#121215] text-left cursor-pointer"
+                  >
+                    <ResilientImg
+                      src={tile.image}
+                      alt={`${tile.bottle.house} ${tile.bottle.name}`}
+                      lazy
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/30 to-transparent p-5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15 text-[#D7E2EA]">
+                          {tile.badge}
+                        </span>
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/35"
+                          style={{ backgroundColor: tile.bottle.tint }}
+                        />
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-mono uppercase tracking-widest text-[#BBCCD7]">
+                          {tile.bottle.house}
+                        </p>
+                        <p className="text-lg font-bold text-white truncate">
+                          {tile.bottle.name}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              }
+
+              if (tile.kind === 'note_profile') {
+                return (
+                  <button
+                    key={`r2-${idx}-${tile.key}`}
+                    type="button"
+                    onClick={() => onOpenBottleInLab(tile.bottleId)}
+                    className="w-[420px] h-[270px] shrink-0 rounded-2xl border border-[#D7E2EA]/15 bg-[#121215] p-6 flex flex-col justify-between text-left hover:border-[#D7E2EA]/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-mono uppercase tracking-widest text-[#BBCCD7]/80">
+                        {tile.roleTag}
+                      </span>
+                      <span
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: tile.accentHex }}
+                      />
+                    </div>
+                    <div>
+                      <p className="text-xs font-mono text-[#BBCCD7]/65 uppercase tracking-wider">
+                        {tile.subtitle}
+                      </p>
+                      <h3 className="text-2xl font-bold uppercase tracking-tight text-white mt-1">
+                        {tile.title}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {tile.notes.map((n) => (
+                        <span
+                          key={n}
+                          className="px-2.5 py-1 rounded-full bg-[#0C0C0C] border border-[#D7E2EA]/15 text-[11px] font-mono text-[#D7E2EA]"
+                        >
+                          {n}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={`r2-${idx}-${tile.key}`}
+                  type="button"
+                  onClick={() => onNavigateTab('layering4d')}
+                  className="w-[420px] h-[270px] shrink-0 rounded-2xl border border-[#D7E2EA]/15 bg-[#121215] p-6 flex flex-col justify-between text-left hover:border-[#D7E2EA]/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#7dd3fc]">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{tile.hourLabel}</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-[#BBCCD7]">
+                      ~{tile.sillageMeters}m · {tile.phaseLabel}
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-[11px] font-mono uppercase tracking-widest text-[#BBCCD7]">
-                      {tile.bottle.house}
-                    </p>
-                    <p className="text-lg font-bold text-white truncate">
-                      {tile.bottle.name}
-                    </p>
+
+                  <p className="text-sm text-[#D7E2EA]/85 line-clamp-2 leading-relaxed">
+                    {tile.summary}
+                  </p>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="text-[#f4d97c]">
+                        BASE ANCHOR {tile.basePct}%
+                      </span>
+                      <span className="text-[#7dd3fc]">
+                        TOP-LIFT {tile.topPct}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[#0C0C0C] overflow-hidden flex">
+                      <div
+                        className="h-full bg-[#d4af37]"
+                        style={{ width: `${Math.round((tile.basePct / (tile.basePct + tile.topPct)) * 100)}%` }}
+                      />
+                      <div
+                        className="h-full bg-[#38bdf8]"
+                        style={{ width: `${Math.round((tile.topPct / (tile.basePct + tile.topPct)) * 100)}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* 2B. EXPLORE THE COLLECTION — 4-COLUMN LAYERED FRAGRANCE SHOWCASE */}
-      <section className="px-4 sm:px-8 pt-10 pb-6 bg-[#0C0C0C]">
-        <div className="max-w-[1380px] mx-auto">
-          <CollectionShowcaseSection
-            bottles={bottles}
-            onSelectBottle={onOpenBottleInLab}
-          />
-        </div>
-      </section>
-
-      {/* 3. ABOUT SECTION WITH CORNER ART & SCROLL-DRIVEN TEXT */}
+      {/* 3. PHILOSOPHY & MACERATION SCROLL-REVEAL SECTION ("THE METHOD") */}
       <section
-        id="showcase-about"
-        className="min-h-screen px-5 sm:px-8 md:px-10 py-20 relative flex flex-col items-center justify-center overflow-hidden"
+        id="showcase-method"
+        className="min-h-screen px-5 sm:px-8 md:px-10 py-20 relative flex flex-col items-center justify-center overflow-hidden bg-[#0C0C0C]"
       >
-        {/* 4 Decorative Corner Olfactory Medallions */}
-        <FadeIn
-          delay={0.1}
-          x={-80}
-          y={0}
-          duration={0.9}
-          className="hidden sm:block absolute top-[4%] left-[1%] sm:left-[2%] md:left-[4%] w-[120px] sm:w-[160px] md:w-[210px] pointer-events-none"
-        >
-          <div className="rounded-2xl overflow-hidden border border-[#D7E2EA]/20 shadow-2xl -rotate-6 opacity-80">
-            <ResilientImg
-              src={labelParchmentImg}
-              alt="Vintage Perkament Etiket"
-              className="w-full aspect-square object-cover"
-            />
-          </div>
-        </FadeIn>
-
-        <FadeIn
-          delay={0.25}
-          x={-80}
-          y={0}
-          duration={0.9}
-          className="hidden sm:block absolute bottom-[8%] left-[3%] sm:left-[6%] md:left-[10%] w-[100px] sm:w-[140px] md:w-[180px] pointer-events-none"
-        >
-          <div className="rounded-2xl overflow-hidden border border-[#D7E2EA]/20 shadow-2xl rotate-6 opacity-80">
-            <ResilientImg
-              src={labelObsidianImg}
-              alt="Obsidian Etiket"
-              className="w-full aspect-square object-cover"
-            />
-          </div>
-        </FadeIn>
-
-        <FadeIn
-          delay={0.15}
-          x={80}
-          y={0}
-          duration={0.9}
-          className="hidden sm:block absolute top-[4%] right-[1%] sm:right-[2%] md:right-[4%] w-[120px] sm:w-[160px] md:w-[210px] pointer-events-none"
-        >
-          <div className="rounded-2xl overflow-hidden border border-[#D7E2EA]/20 shadow-2xl rotate-6 opacity-80">
-            <ResilientImg
-              src={labelCrimsonImg}
-              alt="Crimson Reserve Etiket"
-              className="w-full aspect-square object-cover"
-            />
-          </div>
-        </FadeIn>
-
-        <FadeIn
-          delay={0.3}
-          x={80}
-          y={0}
-          duration={0.9}
-          className="hidden sm:block absolute bottom-[8%] right-[3%] sm:right-[6%] md:right-[10%] w-[130px] sm:w-[170px] md:w-[220px] pointer-events-none"
-        >
-          <div className="rounded-2xl overflow-hidden border border-[#D7E2EA]/20 shadow-2xl -rotate-6 opacity-80">
-            <ResilientImg
-              src={labelEmeraldImg}
-              alt="Emerald Atelier Etiket"
-              className="w-full aspect-square object-cover"
-            />
-          </div>
-        </FadeIn>
-
-        <div className="relative z-10 flex flex-col items-center gap-10 sm:gap-14 md:gap-16">
+        <div className="relative z-10 flex flex-col items-center gap-10 sm:gap-12 md:gap-14 max-w-5xl w-full">
           <FadeIn delay={0} y={40}>
             <h2
               className="hero-heading font-black uppercase leading-none tracking-tight text-center"
               style={{ fontSize: 'clamp(3rem, 12vw, 160px)' }}
             >
-              About Studio
+              THE METHOD
             </h2>
           </FadeIn>
 
           <AnimatedText
-            text="With deep precision in olfactory architecture and 3D presentation, SCENTLAB bridges raw perfume chemistry, concentration layering, and sensory storytelling to help you craft signatures that stand out effortlessly."
+            text="Base-Heavy + Top-Lift architectuur verankert diepe bourbon vanille, cognac, gebrande qahwa en warme amber op het borstbeen, terwijl snijdende mandarijn, scherpe gember, mango en zwarte thee hoog langs de halslijn projecteren."
             className="text-[#D7E2EA] font-medium text-center leading-relaxed max-w-[560px] text-[clamp(1rem,2vw,1.35rem)]"
           />
-        </div>
 
-        <div className="relative z-10 mt-16 sm:mt-20 md:mt-24">
-          <ContactButton
-            label="Start Discovery Quiz"
-            onClick={() => onNavigateTab('quiz')}
-          />
+          {/* Thermal Spray Placement Summary Strip */}
+          {activeHeroBase && activeHeroTop && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-4xl">
+              <div className="rounded-2xl border border-[#D7E2EA]/15 bg-[#121215] p-5 flex items-start gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/40 flex items-center justify-center text-[#f4d97c] shrink-0">
+                  <Flame className="w-4 h-4" />
+                </span>
+                <div>
+                  <p className="text-[11px] font-mono uppercase tracking-widest text-[#f4d97c]">
+                    Thermal Chest Anchor ({baseSprays}× {activeHeroBase.name})
+                  </p>
+                  <p className="text-sm text-[#D7E2EA]/85 mt-1 leading-relaxed">
+                    {activeBaseProfile.placementCore}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#D7E2EA]/15 bg-[#121215] p-5 flex items-start gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#38bdf8]/15 border border-[#38bdf8]/40 flex items-center justify-center text-[#7dd3fc] shrink-0">
+                  <Wind className="w-4 h-4" />
+                </span>
+                <div>
+                  <p className="text-[11px] font-mono uppercase tracking-widest text-[#7dd3fc]">
+                    Airflow Neck &amp; Collar Lift ({topSprays}× {activeHeroTop.name})
+                  </p>
+                  <p className="text-sm text-[#D7E2EA]/85 mt-1 leading-relaxed">
+                    {activeTopProfile.placementCore}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Embedded Interactive Maceration & Batch Aging Vault */}
+          {activeHeroBase && activeHeroTop && (
+            <div className="obsidian-vault-wrap optical-instrument rounded-[28px] p-5 sm:p-7 w-full max-w-4xl">
+              <MacerationVaultPanel
+                baseBottle={activeHeroBase}
+                topBottle={activeHeroTop}
+                firstSprayDates={firstSprayDates}
+                onSetFirstSprayDate={onSetFirstSprayDate}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+            <ScentLabPrimaryButton
+              label="OPEN 4D LAYERING"
+              onClick={() => onNavigateTab('layering4d')}
+            />
+            <GhostPillButton
+              label="DISCOVERY QUIZ"
+              onClick={() => onNavigateTab('quiz')}
+            />
+          </div>
         </div>
       </section>
 
-      {/* 4. SERVICES / CAPABILITIES SECTION (WHITE CONTRAST BAND) */}
+      {/* 4. HOUSE & LINE HERITAGE SECTION (HIGH-CONTRAST WHITE BAND) */}
       <section
-        id="showcase-services"
+        id="showcase-heritage"
         className="bg-white text-[#0C0C0C] rounded-t-[40px] sm:rounded-t-[50px] md:rounded-t-[60px] px-5 sm:px-8 md:px-10 py-20 sm:py-24 md:py-32"
       >
         <FadeIn delay={0} y={35}>
@@ -752,51 +1333,66 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
             className="text-[#0C0C0C] font-black uppercase text-center leading-none tracking-tight mb-16 sm:mb-20 md:mb-28"
             style={{ fontSize: 'clamp(3rem, 12vw, 160px)' }}
           >
-            Capabilities
+            HERITAGE
           </h2>
         </FadeIn>
 
         <div className="max-w-5xl mx-auto">
-          {services.map((service, i) => (
-            <FadeIn key={service.num} delay={i * 0.1} y={24}>
+          {heritageEntries.map((entry, i) => (
+            <FadeIn key={entry.num} delay={i * 0.1} y={24}>
               <button
                 type="button"
-                onClick={() => onNavigateTab(service.targetTab)}
+                onClick={() => onNavigateTab('heritage')}
                 className="w-full text-left border-t border-[#0C0C0C]/15 py-8 sm:py-10 md:py-12 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-10 md:gap-14 group cursor-pointer hover:bg-black/[0.02] px-3 rounded-2xl transition-colors"
               >
                 <span
                   className="font-black text-[#0C0C0C] leading-none shrink-0 sm:w-[190px] md:w-[240px]"
                   style={{ fontSize: 'clamp(3rem, 10vw, 140px)' }}
                 >
-                  {service.num}
+                  {entry.num}
                 </span>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3
-                      className="font-medium uppercase text-[#0C0C0C] tracking-tight"
-                      style={{ fontSize: 'clamp(1.5rem, 3.5vw, 2.5rem)' }}
-                    >
-                      {service.title}
-                    </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#0C0C0C]/55">
+                      {entry.meta}
+                    </span>
                     <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-3 py-1 rounded-full border border-[#0C0C0C]/20 text-[#0C0C0C]/80 group-hover:bg-[#0C0C0C] group-hover:text-white transition-colors shrink-0">
-                      <span>{service.actionLabel}</span>
+                      <span>House Archive</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
-                  <p className="text-[#0C0C0C]/75 text-sm sm:text-base md:text-lg leading-relaxed max-w-xl mt-2">
-                    {service.description}
+                  <h3
+                    className="font-bold uppercase text-[#0C0C0C] tracking-tight mt-1"
+                    style={{ fontSize: 'clamp(1.4rem, 3.2vw, 2.35rem)' }}
+                  >
+                    {entry.title}
+                  </h3>
+                  <p className="text-[#0C0C0C]/75 text-sm sm:text-base md:text-lg leading-relaxed max-w-2xl mt-2">
+                    {entry.description}
                   </p>
                 </div>
               </button>
             </FadeIn>
           ))}
         </div>
+
+        {/* Contrast Obsidian Frame for Niche vs. Arabian DNA Radar Comparison */}
+        {activeHeroBase && activeHeroTop && (
+          <div className="max-w-5xl mx-auto mt-16 sm:mt-20">
+            <div className="obsidian-vault-wrap optical-instrument rounded-[32px] p-6 sm:p-8 text-[#D7E2EA]">
+              <NicheBenchmarkRadar
+                baseBottle={activeHeroBase}
+                topBottle={activeHeroTop}
+              />
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* 5. SIGNATURES / STICKY STACKING PROJECTS SECTION */}
+      {/* 5. STICKY-STACKING LAYERING COMBINATIONS SECTION (#0C0C0C) */}
       <section
-        id="showcase-projects"
+        id="showcase-layering"
         className="bg-[#0C0C0C] rounded-t-[40px] sm:rounded-t-[50px] md:rounded-t-[60px] -mt-10 sm:-mt-12 md:-mt-14 relative z-10 px-5 sm:px-8 md:px-10 py-20 sm:py-28 md:py-36"
       >
         <FadeIn delay={0} y={35}>
@@ -804,35 +1400,79 @@ export const StudioShowcaseView: React.FC<StudioShowcaseViewProps> = ({
             className="hero-heading font-black uppercase text-center leading-none tracking-tight mb-16 sm:mb-20 md:mb-28"
             style={{ fontSize: 'clamp(3rem, 12vw, 160px)' }}
           >
-            Signatures
+            LAYERING
           </h2>
         </FadeIn>
 
         <div className="max-w-6xl mx-auto flex flex-col gap-12 sm:gap-16 pb-20">
-          {signatureCards.map((card, index) => (
+          {stickyLayeringCards.map((card, index) => (
             <StickySignatureCard
-              key={card.base.id}
+              key={card.indexLabel}
               card={card}
               index={index}
-              totalCards={signatureCards.length}
-              onOpenCombinationInLab={onOpenCombinationInLab}
+              totalCards={stickyLayeringCards.length}
+              onLoadInHeroStage={handleLoadPairIntoHeroStage}
+              onOpenFull3DLab={(base, top) => {
+                onOpenCombinationInLab(base.id, {
+                  tier: 'BEST',
+                  subtitle: card.title,
+                  color: 'amber',
+                  partner: top,
+                  reason: card.bridgeSummary,
+                  recommendationSource: 'scentlab_engine',
+                  protocol: {
+                    first: base,
+                    second: top,
+                    spraysFirst: card.spraySpec.split('·')[0]?.trim() || '2× Sternum Base',
+                    spraysSecond: card.spraySpec.split('·')[1]?.trim() || '3× Neck Lift',
+                    placementFirst: 'Borstbeen en sleutelbeen (onder kledinglaag)',
+                    placementSecond: 'Halszijden, nek en schouderlijn',
+                    waitTime: '2 minuten intrekken',
+                    expectedDevelopment: card.bridgeSummary,
+                    matchedGuideRule: null,
+                    isExperimentalDisclaimer:
+                      'Base-Heavy + Top-Lift architectuur vanuit ScentLab Studio.',
+                    dataBasis: `${base.concentration} + ${top.concentration} Curated Protocol`,
+                  },
+                });
+              }}
             />
           ))}
         </div>
 
-        {/* Studio Closing CTA */}
-        <div className="max-w-4xl mx-auto mt-10 pt-12 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3 text-[#D7E2EA]/80">
+        {/* Studio Closing Instrument Bar */}
+        <div className="max-w-5xl mx-auto mt-10 pt-10 border-t border-[#D7E2EA]/15 flex flex-col lg:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3 text-[#D7E2EA]/85">
             <Sparkles className="w-5 h-5 text-[#BBCCD7] shrink-0" />
             <p className="text-sm sm:text-base">
-              Klaar om {catalogBottles.length} flacons en layering-combinaties in
-              real-time 3D te verkennen?
+              Verken alle {catalogBottles.length} flacons in het{' '}
+              <strong className="text-white">3D Laboratorium</strong>, de{' '}
+              <strong className="text-white">Excel Matrix</strong> of{' '}
+              <strong className="text-white">Concentratie-analyse</strong>.
             </p>
           </div>
-          <ContactButton
-            label="Naar 3D Laboratorium"
-            onClick={() => onNavigateTab('lab')}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('matrix')}
+              className="px-4 py-2 rounded-full border border-[#D7E2EA]/25 text-xs font-mono uppercase tracking-wider text-[#D7E2EA]/85 hover:bg-[#D7E2EA]/10 transition cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Excel Matrix</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('concentration')}
+              className="px-4 py-2 rounded-full border border-[#D7E2EA]/25 text-xs font-mono uppercase tracking-wider text-[#D7E2EA]/85 hover:bg-[#D7E2EA]/10 transition cursor-pointer"
+            >
+              Concentratie
+            </button>
+            <ScentLabPrimaryButton
+              label="OPEN 3D LAB"
+              size="md"
+              onClick={() => onNavigateTab('lab')}
+            />
+          </div>
         </div>
       </section>
     </div>

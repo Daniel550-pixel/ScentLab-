@@ -1,4 +1,10 @@
-import { Fragrance } from '../types/fragrance';
+import {
+  DnaFamilyKey,
+  Fragrance,
+  SkinChemistryProfile,
+  SprayZoneAllocation,
+  SprayZoneId,
+} from '../types/fragrance';
 import { AmbientEnvironmentKey } from './middleEastLayeringSystem';
 
 /* ============================================================================
@@ -11,6 +17,8 @@ export interface MacerationProfile {
   weeksElapsed: number;
   isUserLogged: boolean;
   firstSprayDate: string | null;
+  purchaseDate: string | null;
+  daysOwned: number | null;
   phaseCode: string;
   phaseTitle: string;
   phaseSummary: string;
@@ -18,6 +26,8 @@ export interface MacerationProfile {
   alcoholSharpnessPct: number;
   resinIntegrationPct: number;
   estimatedLongevityBonusHours: number;
+  preMacerationLongevityHours: number;
+  postMacerationLongevityHours: number;
   liquidRichnessFactor: number; // 0.0 (fresh spray) -> 1.0 (deep mature oil)
   curvePoints: Array<{ week: number; sharpness: number; integration: number }>;
 }
@@ -33,9 +43,11 @@ export function computeDaysSinceDate(isoDate: string | null | undefined): number
 export function evaluateMacerationMaturity(
   fragrance: Fragrance,
   loggedDateIso?: string | null,
-  simulatedWeeksOverride?: number | null
+  simulatedWeeksOverride?: number | null,
+  purchaseDateIso?: string | null
 ): MacerationProfile {
   const realDays = computeDaysSinceDate(loggedDateIso);
+  const daysOwned = computeDaysSinceDate(purchaseDateIso);
   const isUserLogged = realDays !== null && simulatedWeeksOverride == null;
   const daysElapsed =
     simulatedWeeksOverride != null
@@ -43,7 +55,9 @@ export function evaluateMacerationMaturity(
       : realDays ?? 0;
   const weeksElapsed = Number((daysElapsed / 7).toFixed(1));
 
-  const isExtrait = fragrance.concentration.toLowerCase().includes('extrait');
+  const isExtrait =
+    fragrance.concentration.toLowerCase().includes('extrait') ||
+    fragrance.concentration.toLowerCase().includes('elixir');
   const isWarmOrDark = fragrance.temp === 'Warm' || fragrance.temp === 'Donker';
 
   // Arabian high-concentration resinous EDPs/Extraits show steeper maceration transformation
@@ -58,8 +72,12 @@ export function evaluateMacerationMaturity(
     Math.min(98, 24 + oxidationRaw * (isExtrait ? 74 : 68))
   );
 
+  const baseHours =
+    isExtrait ? 10.5 : fragrance.concWeight >= 2 ? 7.5 : 4.5;
   const maxBonus = isExtrait ? 2.8 : isWarmOrDark ? 2.2 : 1.1;
   const estimatedLongevityBonusHours = Number((oxidationRaw * maxBonus).toFixed(1));
+  const preMacerationLongevityHours = Number(baseHours.toFixed(1));
+  const postMacerationLongevityHours = Number((baseHours + estimatedLongevityBonusHours).toFixed(1));
   const liquidRichnessFactor = Number(
     Math.min(1, Math.max(0, oxidationRaw * (isWarmOrDark ? 1.0 : 0.65))).toFixed(2)
   );
@@ -98,6 +116,8 @@ export function evaluateMacerationMaturity(
     weeksElapsed,
     isUserLogged,
     firstSprayDate: loggedDateIso || null,
+    purchaseDate: purchaseDateIso || null,
+    daysOwned,
     phaseCode,
     phaseTitle,
     phaseSummary,
@@ -105,6 +125,8 @@ export function evaluateMacerationMaturity(
     alcoholSharpnessPct,
     resinIntegrationPct,
     estimatedLongevityBonusHours,
+    preMacerationLongevityHours,
+    postMacerationLongevityHours,
     liquidRichnessFactor,
     curvePoints,
   };
@@ -655,3 +677,490 @@ export function computeScentToFitWardrobe(
     materialTags: ['320gsm Wolflanel', 'Geborsteld Suède', 'Zware Jersey'],
   };
 }
+
+/* ============================================================================
+ * 5. SKIN-CHEMISTRY CALIBRATION MATRIX
+ * ========================================================================== */
+
+export const DNA_FAMILY_LABELS: Record<
+  DnaFamilyKey,
+  { label: string; benchmark: string; description: string }
+> = {
+  green_fig_herbal: {
+    label: 'Green Fig / Herbal Woody',
+    benchmark: 'JPG Le Beau Paradise Garden · Coach Green · Rare Reef',
+    description:
+      'Vijgenblad, kiwi, munt en kruidige houtsoorten behouden uitzonderlijke huidbinding en sillage.',
+  },
+  citrus_ginger_tea: {
+    label: 'Citrus / Ginger / Tea',
+    benchmark: 'Jean Lowe Azure · Marwa · Mykonos Inception · Turathi Blue',
+    description:
+      'Scherpe gember, zwarte thee en bergamot-ambroxan snijden zuiver door warme harsbases.',
+  },
+  amber_vanilla_gourmand: {
+    label: 'Amber / Bourbon Vanilla / Gourmand',
+    benchmark: 'Liquid Brun · Royal Blend · Khamrah Qahwa · JPG Le Male Elixir',
+    description:
+      'Harsrijke vanille en specerijen die door lichaamswarmte urenlang langzaam uitstralen.',
+  },
+  woody_leather_oud: {
+    label: 'Woody / Leather / Vetiver / Oud',
+    benchmark: 'Rare Carbon · Bois de Vétiver · Asad Bourbon · Supremacy NOI',
+    description:
+      'Droge structuurnoten die zoetheid breken en diepte geven aan elk parfumprofiel.',
+  },
+  aquatic_edt: {
+    label: 'Marine / Light Aquatic EDT',
+    benchmark: 'La Rive Aqua · Jimmy Choo Man Aqua · Van Gils Frosted',
+    description:
+      'Lichte aquatische EDT-moleculen verdampen sneller en werken het best in meervoudige top-sprays.',
+  },
+};
+
+export const DEFAULT_SKIN_CHEMISTRY_PROFILE: SkinChemistryProfile = {
+  skinType: 'balanced',
+  hydrationScore: 7,
+  familyRetention: {
+    green_fig_herbal: 9,
+    citrus_ginger_tea: 7,
+    amber_vanilla_gourmand: 8,
+    woody_leather_oud: 8,
+    aquatic_edt: 5,
+  },
+  calibrationNotes:
+    'Groene vijg & aromatische houtsoorten (Paradise Garden / Coach Green) projecteren opvallend sterk en langdurig; lichte aquatische EDT-sprays hebben hogere dosering of ondersteuning op textiel nodig.',
+  updatedAt: '2026-12-05',
+};
+
+export function classifyBottleDnaFamily(bottle: Fragrance): DnaFamilyKey {
+  const joined = `${bottle.name} ${bottle.notes.join(' ')}`.toLowerCase();
+  if (
+    joined.includes('vijg') ||
+    joined.includes('kiwi') ||
+    joined.includes('paradise') ||
+    joined.includes('coach green') ||
+    joined.includes('rare reef') ||
+    joined.includes('rozemarijn')
+  ) {
+    return 'green_fig_herbal';
+  }
+  if (
+    joined.includes('gember') ||
+    joined.includes('zwarte thee') ||
+    joined.includes('mandarijn') ||
+    joined.includes('grapefruit') ||
+    joined.includes('marwa') ||
+    joined.includes('inception') ||
+    joined.includes('turathi')
+  ) {
+    return 'citrus_ginger_tea';
+  }
+  if (
+    joined.includes('leer') ||
+    joined.includes('vetiver') ||
+    joined.includes('oud') ||
+    joined.includes('eikenmos') ||
+    joined.includes('tabak')
+  ) {
+    return 'woody_leather_oud';
+  }
+  if (
+    bottle.concentration.toUpperCase() === 'EDT' &&
+    (joined.includes('zeewater') || joined.includes('marien') || joined.includes('aqua') || joined.includes('frosted'))
+  ) {
+    return 'aquatic_edt';
+  }
+  return 'amber_vanilla_gourmand';
+}
+
+export interface SkinChemistryCompatibilityResult {
+  compatibilityPct: number;
+  baseFamily: DnaFamilyKey;
+  topFamily: DnaFamilyKey;
+  baseRetentionScore: number;
+  topRetentionScore: number;
+  expectedTotalHours: number;
+  boostDeltaPct: number;
+  insight: string;
+}
+
+export function computeSkinChemistryCompatibility(
+  base: Fragrance,
+  top: Fragrance,
+  profile: SkinChemistryProfile
+): SkinChemistryCompatibilityResult {
+  const baseFamily = classifyBottleDnaFamily(base);
+  const topFamily = classifyBottleDnaFamily(top);
+
+  const skinModifier =
+    profile.skinType === 'oily' ? 1.08 : profile.skinType === 'dry' ? 0.9 : 1.0;
+  const hydrationModifier = 0.88 + profile.hydrationScore * 0.02;
+
+  const baseRetention = profile.familyRetention[baseFamily] ?? 7;
+  const topRetention = profile.familyRetention[topFamily] ?? 6;
+
+  const rawCompat =
+    ((baseRetention * 0.52 + topRetention * 0.48) / 10) *
+    94 *
+    skinModifier *
+    hydrationModifier;
+
+  const compatibilityPct = Math.round(Math.max(42, Math.min(99, rawCompat)));
+  const boostDeltaPct = Math.round((compatibilityPct - 74) * 0.8);
+
+  const baseLongevityBase = base.concWeight >= 4 ? 11.5 : base.concWeight >= 2 ? 8.5 : 5.5;
+  const topBoostHours = topRetention >= 8 ? 1.4 : topRetention >= 6 ? 0.7 : 0.2;
+  const expectedTotalHours = Number(
+    Math.max(
+      4.5,
+      Math.min(16, (baseLongevityBase + topBoostHours) * skinModifier * hydrationModifier)
+    ).toFixed(1)
+  );
+
+  const topFamilyMeta = DNA_FAMILY_LABELS[topFamily];
+  const baseFamilyMeta = DNA_FAMILY_LABELS[baseFamily];
+
+  let insight = `Huidprofiel (${profile.skinType === 'oily' ? 'Vettig' : profile.skinType === 'dry' ? 'Droog' : 'Gebalanceerd'} · hydratatie ${profile.hydrationScore}/10) draagt ${baseFamilyMeta.label} op ${baseRetention}/10 en ${topFamilyMeta.label} op ${topRetention}/10.`;
+  if (topFamily === 'green_fig_herbal' && topRetention >= 8) {
+    insight = `Top-match op huidchemie: ${top.name} valt in ${topFamilyMeta.label} (${topRetention}/10), waardoor de groene lift uren langer actief blijft boven ${base.name}.`;
+  } else if (topFamily === 'aquatic_edt' && topRetention <= 5) {
+    insight = `Snelle verdamping gedetecteerd voor ${top.name} (${topFamilyMeta.label}: ${topRetention}/10). Verplaats 1–2 sprays naar de kraag of kleding om de frisheid vast te houden.`;
+  }
+
+  return {
+    compatibilityPct,
+    baseFamily,
+    topFamily,
+    baseRetentionScore: baseRetention,
+    topRetentionScore: topRetention,
+    expectedTotalHours,
+    boostDeltaPct,
+    insight,
+  };
+}
+
+/* ============================================================================
+ * 6. NICHE STYLE TARGET ENGINE (Maison Crivelli · PdM · Creed · Nishane)
+ * ========================================================================== */
+
+export type NicheTargetHouseId =
+  | 'maison-crivelli'
+  | 'pdm-green'
+  | 'pdm-warm'
+  | 'creed'
+  | 'nishane';
+
+export interface StyleTargetSpec {
+  id: NicheTargetHouseId;
+  houseName: string;
+  targetLineLabel: string;
+  referenceFragrances: string;
+  architecturalSignature: string;
+  contrastRuleNote: string;
+  accentColor: string;
+  baseId: string;
+  topId: string;
+  ownedAltBaseId: string;
+  ownedAltTopId: string;
+  baseSprays: number;
+  topSprays: number;
+  placementRecipe: string;
+  expectedCharacter: string;
+  syrupFreeConstraint: boolean;
+}
+
+export const NICHE_STYLE_TARGETS: StyleTargetSpec[] = [
+  {
+    id: 'maison-crivelli',
+    houseName: 'Maison Crivelli',
+    targetLineLabel: 'High-Voltage Fruit, Spice & Dark Wood Contrast',
+    referenceFragrances: 'Oud Maracujá · Hibiscus Mahajád · Bois Datchaï',
+    architecturalSignature:
+      'Explosieve tropische of bessen-opening rechtstreeks bovenop donker leer, eikenmos en harsig hout zonder stroperigheid.',
+    contrastRuleNote:
+      'Zet 1 krachtige spray leer/cognac onder 3 sprays scherpe mango-gember voor maximale Crivelli-spanning.',
+    accentColor: '#f59e0b',
+    baseId: 'fa-royal-blend-sequoia',
+    topId: 'fa-vulcan-feu',
+    ownedAltBaseId: 'larive-heroic',
+    ownedAltTopId: 'jpg-paradise-garden',
+    baseSprays: 1,
+    topSprays: 3,
+    placementRecipe: '1× Borstbeen (Base) + 2× Halszijden & 1× Nek (Top-Lift)',
+    expectedCharacter:
+      'Sappige mango en gember botsen gecontroleerd op donkere cognac, framboos en eikenmos.',
+    syrupFreeConstraint: true,
+  },
+  {
+    id: 'pdm-green',
+    houseName: 'Parfums de Marly (Green / Fresh)',
+    targetLineLabel: 'Crisp Orchard, Green Fig & Mineral Wood',
+    referenceFragrances: 'Greenley · Sedley · Percival',
+    architecturalSignature:
+      'Knisperende groene appel, kiwi en vijgenblad ondersteund door schone ambroxan, munt en helder cederhout.',
+    contrastRuleNote:
+      'Gebruikt jouw uitzonderlijk hoge groene huidchemie (Green Fig/Herbal 9/10) zonder zoete gourmand-basis.',
+    accentColor: '#22c55e',
+    baseId: 'larive-extreme',
+    topId: 'coach-green',
+    ownedAltBaseId: 'larive-extreme',
+    ownedAltTopId: 'jpg-paradise-garden',
+    baseSprays: 2,
+    topSprays: 3,
+    placementRecipe: '2× Sleutelbeen (Mineral Bridge) + 3× Halszijden/Polsen (Green Top)',
+    expectedCharacter:
+      'Sprankelende groene energie van kiwi, bergamot en rozemarijn over schoon ambroxan-cederhout.',
+    syrupFreeConstraint: true,
+  },
+  {
+    id: 'pdm-warm',
+    houseName: 'Parfums de Marly (Warm / Spiced)',
+    targetLineLabel: 'Aristocratic Bourbon Vanilla, Cardamom & Crisp Spice',
+    referenceFragrances: 'Althaïr · Layton · Carlisle',
+    architecturalSignature:
+      'Romige bourbon-vanille, kaneel en kardemom opgetild met een lichte thee- of appel-frisheid zodat het chic en luchtig blijft.',
+    contrastRuleNote:
+      'Liquid Brun of Historic Sahara levert het exacte Althaïr-akkoord; voeg Marwa of Inception toe voor Layton-achtige verfijning.',
+    accentColor: '#d4af37',
+    baseId: 'fa-liquid-brun',
+    topId: 'arabiyat-marwa',
+    ownedAltBaseId: 'boss-limited',
+    ownedAltTopId: 'coach-green',
+    baseSprays: 2,
+    topSprays: 2,
+    placementRecipe: '2× Borstbeen onder overhemd (Bourbon Base) + 2× Halszijden (Tea/Bergamot Lift)',
+    expectedCharacter:
+      'Koninklijke bourbon vanille & praliné met een sprankelende zwarte thee- en bergamothalo.',
+    syrupFreeConstraint: false,
+  },
+  {
+    id: 'creed',
+    houseName: 'Creed (Zero Gourmand Syrup)',
+    targetLineLabel: 'Crisp Pineapple, Birch, Black Tea & Salty Ambergris',
+    referenceFragrances: 'Aventus · Silver Mountain Water · Virgin Island Water',
+    architecturalSignature:
+      'Knisperende ananas, limoen en bergamot over rokerige berk en zoute ambergris—strikt nul vanille- of karamelsiroop.',
+    contrastRuleNote:
+      'Syrup-Free Regel actief: uitsluitend droge hout-, eikenmos- of thee-structuren worden toegelaten.',
+    accentColor: '#38bdf8',
+    baseId: 'afnan-supremacy-silver',
+    topId: 'mykonos-empire',
+    ownedAltBaseId: 'larive-extreme',
+    ownedAltTopId: 'larive-aqua',
+    baseSprays: 2,
+    topSprays: 3,
+    placementRecipe: '2× Borst/Sleutelbeen (Birch/Oakmoss) + 3× Schouders/Hals (Citrus/Lime Lift)',
+    expectedCharacter:
+      'Droge, elegante ananas-berk en zoute zeelucht met aristocratische frisheid voor overdag.',
+    syrupFreeConstraint: true,
+  },
+  {
+    id: 'nishane',
+    houseName: 'Nishane',
+    targetLineLabel: 'Dense Extrait Projection · Ginger, Oakmoss & Spiced Citrus',
+    referenceFragrances: 'Hacivat · Ani · Wulong Cha',
+    architecturalSignature:
+      'Extrait-concentratie waar scherpe bergamot en gember keihard samengaan met eikenmos of donkere specerijen.',
+    contrastRuleNote:
+      'Beperk basis tot max. 1–2 sprays; de Extrait-dichtheid draagt probleemloos meer dan 11 uur.',
+    accentColor: '#eab308',
+    baseId: 'matrix-base-39-afnan-supremacy-not-only-intense',
+    topId: 'mykonos-sorrento',
+    ownedAltBaseId: 'matrix-base-7-jean-paul-gaultier-le-male-elixir',
+    ownedAltTopId: 'larive-extreme',
+    baseSprays: 1,
+    topSprays: 3,
+    placementRecipe: '1× Borstbeen (Dense Extrait Anchor) + 3× Hals & Nek (Vibrato Citrus Lift)',
+    expectedCharacter:
+      'Explosieve grapefruit, gember en zwarte bes verankerd in eikenmos, saffraan en patchouli.',
+    syrupFreeConstraint: true,
+  },
+];
+
+export interface EvaluatedStyleTarget {
+  spec: StyleTargetSpec;
+  baseBottle: Fragrance;
+  topBottle: Fragrance;
+  usedOwnedBench: boolean;
+  dnaMatchPct: number;
+  skinCompatPct: number;
+  totalSprays: number;
+}
+
+export function evaluateStyleTargetRecipe(
+  spec: StyleTargetSpec,
+  bottles: Fragrance[],
+  skinProfile: SkinChemistryProfile,
+  preferOwnedOnly: boolean
+): EvaluatedStyleTarget | null {
+  const findById = (id: string) => bottles.find((b) => b.id === id);
+
+  let baseBottle = preferOwnedOnly ? findById(spec.ownedAltBaseId) : findById(spec.baseId);
+  let topBottle = preferOwnedOnly ? findById(spec.ownedAltTopId) : findById(spec.topId);
+
+  if (!baseBottle) baseBottle = findById(spec.baseId) || bottles[0];
+  if (!topBottle) topBottle = findById(spec.topId) || bottles[1] || bottles[0];
+
+  if (!baseBottle || !topBottle) return null;
+
+  const skinEval = computeSkinChemistryCompatibility(baseBottle, topBottle, skinProfile);
+  const usedOwnedBench = Boolean(baseBottle.owned && topBottle.owned);
+  const dnaMatchPct = preferOwnedOnly && !usedOwnedBench ? 78 : preferOwnedOnly ? 83 : 94;
+
+  return {
+    spec,
+    baseBottle,
+    topBottle,
+    usedOwnedBench,
+    dnaMatchPct,
+    skinCompatPct: skinEval.compatibilityPct,
+    totalSprays: spec.baseSprays + spec.topSprays,
+  };
+}
+
+/* ============================================================================
+ * 7. ANATOMICAL SPRAY-ZONE BODY MAP EVALUATOR
+ * ========================================================================== */
+
+export const SPRAY_ZONES_META: Array<{
+  id: SprayZoneId;
+  label: string;
+  englishLabel: string;
+  thermalRole: 'base_anchor' | 'top_lift' | 'balanced';
+  thermalHint: string;
+  evaporationSpeed: string;
+  svgCoords: { x: number; y: number };
+}> = [
+  {
+    id: 'chest',
+    label: 'Borst (Hartzone)',
+    englishLabel: 'Chest',
+    thermalRole: 'base_anchor',
+    thermalHint: 'Hoogste kernwarmte onder kleding; ideaal voor Base-Heavy Anchors.',
+    evaporationSpeed: 'Traag · Gecontroleerde afgifte',
+    svgCoords: { x: 110, y: 128 },
+  },
+  {
+    id: 'collarbone',
+    label: 'Sleutelbeen',
+    englishLabel: 'Collarbone',
+    thermalRole: 'balanced',
+    thermalHint: 'Gebufferde warmte bij de kraagopening voor naadloze hartfusie.',
+    evaporationSpeed: 'Matig · Opstijgende kraagwarmte',
+    svgCoords: { x: 84, y: 94 },
+  },
+  {
+    id: 'neck_sides',
+    label: 'Zijkanten Hals',
+    englishLabel: 'Sides of Neck',
+    thermalRole: 'top_lift',
+    thermalHint: 'Open luchtstroom rond het gezicht; perfect voor citrus, thee en gember.',
+    evaporationSpeed: 'Snel · Directe projectie',
+    svgCoords: { x: 127, y: 74 },
+  },
+  {
+    id: 'nape',
+    label: 'Nek (Achterzijde)',
+    englishLabel: 'Nape',
+    thermalRole: 'top_lift',
+    thermalHint: 'Creëert een zuiver sillage-spoor bij elke beweging zonder neusvermoeidheid.',
+    evaporationSpeed: 'Stabiel · Langdurig sillage-spoor',
+    svgCoords: { x: 110, y: 58 },
+  },
+  {
+    id: 'wrists',
+    label: 'Polsen',
+    englishLabel: 'Wrists',
+    thermalRole: 'balanced',
+    thermalHint: 'Dynamische gebaren-aura; wrijf nooit de polsen tegen elkaar.',
+    evaporationSpeed: 'Gemiddeld · Actieve luchtstroom',
+    svgCoords: { x: 46, y: 196 },
+  },
+];
+
+export const DEFAULT_SPRAY_ZONE_ALLOCATION: SprayZoneAllocation = {
+  chest: { baseSprays: 2, topSprays: 0 },
+  collarbone: { baseSprays: 0, topSprays: 1 },
+  neck_sides: { baseSprays: 0, topSprays: 2 },
+  nape: { baseSprays: 0, topSprays: 0 },
+  wrists: { baseSprays: 0, topSprays: 0 },
+};
+
+export interface AnatomicalZoneEvaluation {
+  totalBaseSprays: number;
+  totalTopSprays: number;
+  totalSprays: number;
+  sillageRadiusMeters: number;
+  cloyingRiskLevel: 'Laag' | 'Matig' | 'Hoog';
+  cloyingRiskAlert: string | null;
+  activeZonesCount: number;
+  placementSummary: string;
+}
+
+export function evaluateAnatomicalZoneSprays(
+  allocation: SprayZoneAllocation,
+  base: Fragrance,
+  top: Fragrance,
+  ambientTempC: number
+): AnatomicalZoneEvaluation {
+  let totalBaseSprays = 0;
+  let totalTopSprays = 0;
+  let activeZonesCount = 0;
+  let openAirBaseCount = 0;
+
+  for (const zone of SPRAY_ZONES_META) {
+    const entry = allocation[zone.id];
+    const sum = entry.baseSprays + entry.topSprays;
+    if (sum > 0) activeZonesCount += 1;
+    totalBaseSprays += entry.baseSprays;
+    totalTopSprays += entry.topSprays;
+    if (zone.id === 'neck_sides' || zone.id === 'wrists') {
+      openAirBaseCount += entry.baseSprays;
+    }
+  }
+
+  const totalSprays = totalBaseSprays + totalTopSprays;
+  const baseWeight = base.heaviness ?? 7;
+  const isExtrait =
+    base.concentration.toLowerCase().includes('extrait') ||
+    base.concentration.toLowerCase().includes('elixir');
+
+  const tempMultiplier = ambientTempC >= 20 ? 1.18 : ambientTempC <= 7 ? 0.88 : 1.0;
+  const rawSillage =
+    (totalBaseSprays * (0.28 + baseWeight * 0.025) + totalTopSprays * 0.24) * tempMultiplier;
+  const sillageRadiusMeters = Number(
+    Math.max(0.35, Math.min(2.85, rawSillage)).toFixed(2)
+  );
+
+  let cloyingRiskLevel: AnatomicalZoneEvaluation['cloyingRiskLevel'] = 'Laag';
+  let cloyingRiskAlert: string | null = null;
+
+  if ((isExtrait && totalBaseSprays >= 3) || (totalBaseSprays >= 3 && ambientTempC >= 19) || openAirBaseCount >= 2) {
+    cloyingRiskLevel = 'Hoog';
+    cloyingRiskAlert =
+      openAirBaseCount >= 2
+        ? `Hoog cloying-risico: ${openAirBaseCount}× ${base.name} direct op halszijden/polsen zit te dicht bij de neus. Verplaats de Base Anchor naar Borst of Sleutelbeen.`
+        : `Hoog cloying-risico: ${totalBaseSprays}× ${base.name} (${base.concentration}) bij ${ambientTempC}°C overstemt ${top.name}. Beperk de basis tot 1–2 borst-sprays.`;
+  } else if (totalSprays >= 7 || (totalBaseSprays > totalTopSprays && baseWeight >= 8)) {
+    cloyingRiskLevel = 'Matig';
+    cloyingRiskAlert = `Matig cloying-risico: ${totalSprays} totale sprays (${totalBaseSprays}× Base / ${totalTopSprays}× Top). Verhoog de Top-Lift verhouding of schrap 1 basis-spray in kleine ruimtes.`;
+  }
+
+  const placementSummary =
+    totalSprays === 0
+      ? 'Klik op een lichaamszone om Base Anchor of Top-Lift sprays toe te wijzen.'
+      : `${totalBaseSprays}× ${base.name} (anker) + ${totalTopSprays}× ${top.name} (lift) verdeeld over ${activeZonesCount} zone(s).`;
+
+  return {
+    totalBaseSprays,
+    totalTopSprays,
+    totalSprays,
+    sillageRadiusMeters,
+    cloyingRiskLevel,
+    cloyingRiskAlert,
+    activeZonesCount,
+    placementSummary,
+  };
+}
+

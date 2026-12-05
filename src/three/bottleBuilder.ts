@@ -7,7 +7,10 @@ import {
   createStripedTorsoTexture,
   createWalnutGrainTexture,
 } from './proceduralTextures';
-import { applyVintageCustomLabelTexture } from './customLabelTextures';
+import {
+  applyVintageCustomLabelTexture,
+  createLaserEtchedGlassTexture,
+} from './customLabelTextures';
 
 export interface BuiltBottleResult {
   group: THREE.Group;
@@ -85,23 +88,24 @@ export function buildPerfumeBottleGroup(
 
   const fill = Math.max(0.22, Math.min(0.92, bottle.liquidFill || 0.76));
 
-  // Shared materials factory
+  // Shared high-IOR beveled studio glass material factory
   const createGlassMaterial = (colorHex: string, opacity: number, clearcoat = 1) =>
     track(
       new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(colorHex),
-        metalness: 0.04,
-        roughness: 0.07,
+        metalness: 0.03,
+        roughness: 0.055,
         clearcoat,
-        clearcoatRoughness: 0.06,
-        ior: 1.54,
-        reflectivity: 0.9,
+        clearcoatRoughness: 0.045,
+        ior: 1.56,
+        reflectivity: 0.94,
         transparent: true,
         opacity: isSoftwareGl || isBoutique ? Math.max(0.36, Math.min(0.78, opacity)) : opacity,
-        transmission: isSoftwareGl || isBoutique ? 0 : opacity < 0.6 ? 0.78 : 0.32,
-        thickness: 0.65,
+        transmission: isSoftwareGl || isBoutique ? 0 : opacity < 0.65 ? 0.84 : 0.42,
+        dispersion: isSoftwareGl || isBoutique ? 0 : opacity < 0.65 ? 0.42 : 0.18,
+        thickness: 0.92,
         attenuationColor: new THREE.Color(colorHex),
-        attenuationDistance: 1.8,
+        attenuationDistance: 1.65,
         depthWrite: opacity >= 0.85,
       })
     );
@@ -174,7 +178,22 @@ export function buildPerfumeBottleGroup(
     })
   );
 
-  if (bottle.provenance === 'custom') {
+  if (bottle.customLabelStyle === 'laser_etched') {
+    const etchedTex = track(
+      createLaserEtchedGlassTexture(
+        bottle,
+        maxAnisotropy,
+        isBoutique ? 256 : 512,
+        spec.collarColor
+      )
+    );
+    labelMat.map = etchedTex;
+    labelMat.transparent = true;
+    labelMat.depthWrite = false;
+    labelMat.roughness = 0.16;
+    labelMat.metalness = 0.62;
+    labelMat.needsUpdate = true;
+  } else if (bottle.provenance === 'custom') {
     applyVintageCustomLabelTexture(
       bottle,
       labelMat,
@@ -191,7 +210,10 @@ export function buildPerfumeBottleGroup(
   }
 
   const collarMat = createMetalMaterial(spec.collarColor, 0.16, 0.94);
-  const capMat = createMetalMaterial(spec.capColor, spec.capRoughness, spec.capMetalness);
+  const capMat =
+    spec.customCapFinish === 'smoked_crystal'
+      ? createGlassMaterial(spec.capColor, 0.62, 1)
+      : createMetalMaterial(spec.capColor, spec.capRoughness, spec.capMetalness);
   const accentMat = createMetalMaterial(spec.accentColor, 0.2, 0.9);
   const liquidMat = createLiquidMaterial(spec.liquidColor);
 
@@ -1122,11 +1144,24 @@ export function buildPerfumeBottleGroup(
     }
 
     case 'lattafa_asad': {
-      // Sculpted angular matte-black and deep amber-gold armored flacon + vertical ribbed metallic accents + geometric black-and-gold cap
+      // Sculpted angular smoked-obsidian / matte-black & amber-gold armored flacon + vertical metallic ribs + matte-black/gold cap
       const bodyGeo = track(new THREE.CylinderGeometry(0.5, 0.45, 1.36, 8));
       bodyGeo.scale(1.12, 1, 0.62);
-      const body = addShadowMesh(bodyGeo, createSolidBodyMaterial(spec.bodyColor, 'matte_lacquer'));
+      const bodyMat = spec.isTranslucentBody
+        ? createGlassMaterial(spec.glassTint, spec.glassOpacity)
+        : createSolidBodyMaterial(spec.bodyColor, 'matte_lacquer');
+      const body = addShadowMesh(bodyGeo, bodyMat);
       body.position.y = 0.68;
+      if (spec.isTranslucentBody) {
+        body.renderOrder = 2;
+        const liqH = 1.02 * fill;
+        const liqGeo = track(new THREE.CylinderGeometry(0.41, 0.37, liqH, 8));
+        liqGeo.scale(1.06, 1, 0.56);
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.14 + liqH / 2;
+        liq.renderOrder = 1;
+        group.add(liq);
+      }
 
       // Amber-gold lower armored plinth + vertical ribbed bronze/gold armor fins
       const baseArmorGeo = track(new THREE.CylinderGeometry(0.47, 0.44, 0.18, 8));
@@ -2084,38 +2119,235 @@ export function buildPerfumeBottleGroup(
 
     case 'atelier_prism':
     default: {
-      // Faceted luxury crystal prism flacon (octagonal bevels + gold collar + octagonal cap)
-      const bodyGeo = track(new THREE.CylinderGeometry(0.5, 0.46, 1.38, 8));
-      bodyGeo.scale(1.06, 1, 0.72);
-      const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
-      body.position.y = 0.74;
-      body.renderOrder = 2;
+      const shapeKind = spec.customShape || 'faceted_decanter';
+      if (shapeKind === 'rectangular_apothecary') {
+        const baseGeo = track(extrudeCentered(roundedRectShape(1.04, 0.62, 0.07), 0.18, 0.03, 0.03));
+        addShadowMesh(baseGeo, createGlassMaterial('#F8FAFC', 0.44));
 
-      const baseGeo = track(new THREE.CylinderGeometry(0.46, 0.42, 0.14, 8));
-      baseGeo.scale(1.06, 1, 0.72);
-      const base = addShadowMesh(baseGeo, createGlassMaterial('#F8FAFC', 0.48));
-      base.position.y = 0.07;
+        const bodyGeo = track(extrudeCentered(roundedRectShape(1.02, 0.6, 0.07), 1.32, 0.035, 0.035));
+        const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+        body.position.y = 0.15;
+        body.renderOrder = 2;
 
-      const liqH = 1.08 * fill;
-      const liqGeo = track(new THREE.CylinderGeometry(0.4, 0.37, liqH, 8));
-      liqGeo.scale(1.04, 1, 0.7);
-      const liq = new THREE.Mesh(liqGeo, liquidMat);
-      liq.position.y = 0.18 + liqH / 2;
-      liq.renderOrder = 1;
-      group.add(liq);
+        const liqH = 0.98 * fill;
+        const liqGeo = track(extrudeCentered(roundedRectShape(0.84, 0.44, 0.04), liqH, 0.02, 0.02));
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.21;
+        liq.renderOrder = 1;
+        group.add(liq);
 
-      addLabelPlaque(0.56, 0.56, 0.76, 0.345);
-      addAtomizerNeck(1.44, 0.13, 0.22);
+        addLabelPlaque(0.58, 0.6, 0.82, 0.34);
+        addAtomizerNeck(1.5, 0.135, 0.2);
 
-      const capGeo = track(new THREE.CylinderGeometry(0.24, 0.26, 0.44, 8));
-      const cap = addShadowMesh(capGeo, capMat, capGroup);
-      cap.position.y = 0.22;
-      const capRing = new THREE.Mesh(track(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 8)), accentMat);
-      capRing.position.y = 0.025;
-      capGroup.add(capRing);
+        const capGeo = track(new THREE.CylinderGeometry(0.25, 0.25, 0.44, 32));
+        const cap = addShadowMesh(capGeo, capMat, capGroup);
+        cap.position.y = 0.22;
+        capRestY = 1.5;
+      } else if (shapeKind === 'square_tumbler') {
+        const baseGeo = track(extrudeCentered(roundedRectShape(1.04, 1.04, 0.06), 0.22, 0.03, 0.03));
+        addShadowMesh(baseGeo, createGlassMaterial('#F8FAFC', 0.46));
 
-      capRestY = 1.44;
+        const bodyGeo = track(extrudeCentered(roundedRectShape(1.02, 1.02, 0.06), 1.12, 0.035, 0.035));
+        const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+        body.position.y = 0.18;
+        body.renderOrder = 2;
+
+        const liqH = 0.88 * fill;
+        const liqGeo = track(extrudeCentered(roundedRectShape(0.84, 0.84, 0.04), liqH, 0.02, 0.02));
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.24;
+        liq.renderOrder = 1;
+        group.add(liq);
+
+        addLabelPlaque(0.58, 0.58, 0.78, 0.545);
+        addAtomizerNeck(1.34, 0.14, 0.2);
+
+        const capGeo = track(extrudeCentered(roundedRectShape(0.52, 0.52, 0.05), 0.44, 0.03, 0.03));
+        addShadowMesh(capGeo, capMat, capGroup);
+        capRestY = 1.34;
+      } else if (shapeKind === 'cylindrical') {
+        const baseGeo = track(new THREE.CylinderGeometry(0.42, 0.4, 0.16, 40));
+        const base = addShadowMesh(baseGeo, createGlassMaterial('#F8FAFC', 0.46));
+        base.position.y = 0.08;
+
+        const bodyGeo = track(new THREE.CylinderGeometry(0.42, 0.42, 1.48, 40));
+        const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+        body.position.y = 0.84;
+        body.renderOrder = 2;
+
+        const shoulderGeo = track(new THREE.SphereGeometry(0.42, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2));
+        shoulderGeo.scale(1, 0.4, 1);
+        const shoulder = addShadowMesh(shoulderGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+        shoulder.position.y = 1.58;
+
+        const liqH = 1.18 * fill;
+        const liqGeo = track(new THREE.CylinderGeometry(0.36, 0.36, liqH, 32));
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.18 + liqH / 2;
+        liq.renderOrder = 1;
+        group.add(liq);
+
+        addLabelPlaque(0.54, 0.58, 0.88, 0.422, 0.424);
+        addAtomizerNeck(1.7, 0.125, 0.2);
+
+        const capGeo = track(new THREE.CylinderGeometry(0.22, 0.22, 0.44, 32));
+        const cap = addShadowMesh(capGeo, capMat, capGroup);
+        cap.position.y = 0.22;
+        capRestY = 1.7;
+      } else if (shapeKind === 'sculpted_angular') {
+        // Sculpted modern asymmetric crystal flacon matching luxury studio aesthetic
+        const asymShape = new THREE.Shape();
+        asymShape.moveTo(-0.48, -0.32);
+        asymShape.lineTo(0.48, -0.32);
+        asymShape.lineTo(0.56, 0.26);
+        asymShape.lineTo(-0.42, 0.34);
+        asymShape.closePath();
+
+        const baseGeo = track(extrudeCentered(roundedRectShape(1.04, 0.62, 0.06), 0.18, 0.035, 0.035));
+        addShadowMesh(baseGeo, createGlassMaterial('#E2E8F0', 0.48));
+
+        const bodyGeo = track(extrudeCentered(roundedRectShape(1.02, 0.6, 0.08), 1.32, 0.05, 0.05));
+        const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+        body.position.y = 0.14;
+        body.rotation.z = -0.045;
+        body.renderOrder = 2;
+
+        const liqH = 0.96 * fill;
+        const liqGeo = track(extrudeCentered(roundedRectShape(0.84, 0.44, 0.05), liqH, 0.02, 0.02));
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.2;
+        liq.rotation.z = -0.045;
+        liq.renderOrder = 1;
+        group.add(liq);
+
+        addLabelPlaque(0.62, 0.62, 0.84, 0.352);
+        addAtomizerNeck(1.48, 0.14, 0.2);
+
+        const capGeo = track(new THREE.CylinderGeometry(0.27, 0.27, 0.46, 36));
+        const cap = addShadowMesh(capGeo, capMat, capGroup);
+        cap.position.y = 0.23;
+        const capBand = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.276, 0.276, 0.04, 36)),
+          collarMat
+        );
+        capBand.position.y = 0.02;
+        capGroup.add(capBand);
+        capRestY = 1.48;
+      } else {
+        // Faceted luxury crystal prism flacon (octagonal bevels + gold collar + octagonal cap)
+        const bodyGeo = track(new THREE.CylinderGeometry(0.5, 0.46, 1.38, 8));
+        bodyGeo.scale(1.06, 1, 0.72);
+        const body = addShadowMesh(bodyGeo, createGlassMaterial(spec.glassTint, spec.glassOpacity));
+        body.position.y = 0.74;
+        body.renderOrder = 2;
+
+        const baseGeo = track(new THREE.CylinderGeometry(0.46, 0.42, 0.14, 8));
+        baseGeo.scale(1.06, 1, 0.72);
+        const base = addShadowMesh(baseGeo, createGlassMaterial('#F8FAFC', 0.48));
+        base.position.y = 0.07;
+
+        const liqH = 1.08 * fill;
+        const liqGeo = track(new THREE.CylinderGeometry(0.4, 0.37, liqH, 8));
+        liqGeo.scale(1.04, 1, 0.7);
+        const liq = new THREE.Mesh(liqGeo, liquidMat);
+        liq.position.y = 0.18 + liqH / 2;
+        liq.renderOrder = 1;
+        group.add(liq);
+
+        addLabelPlaque(0.56, 0.56, 0.76, 0.345);
+        addAtomizerNeck(1.44, 0.13, 0.22);
+
+        const capGeo = track(new THREE.CylinderGeometry(0.24, 0.26, 0.44, 8));
+        const cap = addShadowMesh(capGeo, capMat, capGroup);
+        cap.position.y = 0.22;
+        const capRing = new THREE.Mesh(track(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 8)), accentMat);
+        capRing.position.y = 0.025;
+        capGroup.add(capRing);
+
+        capRestY = 1.44;
+      }
       break;
+    }
+  }
+
+  // Studio-grade liquid meniscus & suspended air micro-bubbles on all translucent bottles
+  if (spec.isTranslucentBody && !isBoutique) {
+    const liquidTargets: THREE.Mesh[] = [];
+    group.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && m.material === liquidMat) {
+        liquidTargets.push(m);
+      }
+    });
+
+    if (liquidTargets.length > 0) {
+      const bubbleGeo = track(new THREE.SphereGeometry(0.011, 8, 8));
+      const bubbleMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#ffffff'),
+          roughness: 0.04,
+          metalness: 0.0,
+          clearcoat: 1.0,
+          ior: 1.33,
+          transparent: true,
+          opacity: 0.58,
+          depthWrite: false,
+        })
+      );
+      const meniscusColor = new THREE.Color(spec.liquidColor).lerp(new THREE.Color('#fff5dd'), 0.48);
+      const meniscusMat = track(
+        new THREE.MeshPhysicalMaterial({
+          color: meniscusColor,
+          roughness: 0.05,
+          metalness: 0.05,
+          clearcoat: 1.0,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        })
+      );
+
+      const dummyObj = new THREE.Object3D();
+      liquidTargets.forEach((liqMesh) => {
+        liqMesh.geometry.computeBoundingBox();
+        const bb = liqMesh.geometry.boundingBox;
+        if (!bb) return;
+
+        const sizeX = Math.max(0.2, (bb.max.x - bb.min.x) * 0.94);
+        const sizeZ = Math.max(0.16, (bb.max.z - bb.min.z) * 0.94);
+        const sizeY = Math.max(0.2, bb.max.y - bb.min.y);
+        const cx = (bb.min.x + bb.max.x) * 0.5 + liqMesh.position.x;
+        const cz = (bb.min.z + bb.max.z) * 0.5 + liqMesh.position.z;
+        const topY = bb.max.y + liqMesh.position.y;
+        const minY = bb.min.y + liqMesh.position.y;
+
+        // Meniscus collar ring at liquid surface
+        const menGeo = track(new THREE.RingGeometry(0.28, 0.5, 28));
+        menGeo.rotateX(-Math.PI / 2);
+        const meniscus = new THREE.Mesh(menGeo, meniscusMat);
+        meniscus.position.set(cx, topY - 0.004, cz);
+        meniscus.scale.set(sizeX, 1, sizeZ);
+        meniscus.rotation.z = liqMesh.rotation.z;
+        meniscus.renderOrder = 2;
+        group.add(meniscus);
+
+        // 8 suspended air micro-bubbles inside the liquid volume
+        const bubbleCount = 8;
+        const inst = track(new THREE.InstancedMesh(bubbleGeo, bubbleMat, bubbleCount));
+        for (let b = 0; b < bubbleCount; b++) {
+          const sx = Math.sin(b * 2.17 + 0.4) * (sizeX * 0.34);
+          const sz = Math.cos(b * 3.13 + 0.9) * (sizeZ * 0.34);
+          const sy = minY + 0.06 + ((b * 0.37) % 1) * Math.max(0.12, sizeY - 0.12);
+          dummyObj.position.set(cx + sx, sy, cz + sz);
+          const s = 0.72 + (b % 3) * 0.28;
+          dummyObj.scale.setScalar(s);
+          dummyObj.updateMatrix();
+          inst.setMatrixAt(b, dummyObj.matrix);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        inst.renderOrder = 2;
+        group.add(inst);
+      });
     }
   }
 

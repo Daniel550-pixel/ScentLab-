@@ -284,3 +284,65 @@ export function applyVintageCustomLabelTexture(
     img.src = preset.imagePath;
   }
 }
+
+export function createLaserEtchedGlassTexture(
+  bottle: Fragrance,
+  maxAnisotropy: number,
+  size = 512,
+  accentHex = '#E5D3B3'
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.save();
+    ctx.scale(size / 512, size / 512);
+    ctx.clearRect(0, 0, 512, 512);
+
+    const etchedHeadline = (bottle.customBottleConfig?.etchedText || bottle.name).trim();
+    const upperHouse = bottle.house.toUpperCase();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Subtle crisp hairline glow behind laser-etched lettering
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 1;
+
+    // House watermark above
+    ctx.fillStyle = 'rgba(235, 242, 248, 0.78)';
+    ctx.font = '500 20px "Montserrat", "Kanit", sans-serif';
+    ctx.fillText(upperHouse.slice(0, 22), 256, 174, 380);
+
+    // Primary laser-etched title
+    ctx.fillStyle = accentHex;
+    let titleSize = 44;
+    ctx.font = `600 ${titleSize}px "Kanit", "Montserrat", sans-serif`;
+    const lines = wrapLines(ctx, etchedHeadline.toUpperCase(), 400, 2);
+    if (lines.length > 1) {
+      titleSize = 36;
+      ctx.font = `600 ${titleSize}px "Kanit", "Montserrat", sans-serif`;
+    }
+    const lineHeight = titleSize + 8;
+    const startY = 248 - ((lines.length - 1) * lineHeight) / 2;
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, 256, startY + idx * lineHeight, 410);
+    });
+
+    // Subtle concentration stamp near lower glass
+    ctx.fillStyle = 'rgba(235, 242, 248, 0.72)';
+    ctx.font = '500 18px "JetBrains Mono", monospace';
+    ctx.fillText(bottle.concentration.toUpperCase(), 256, 368, 340);
+
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+

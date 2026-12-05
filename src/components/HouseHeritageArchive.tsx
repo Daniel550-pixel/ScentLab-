@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, Compass, Layers, MapPin, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, Compass, Layers, MapPin, Search, Sparkles } from 'lucide-react';
 import { Fragrance } from '../types/fragrance';
 import { HOUSE_HERITAGE_ARCHIVE, HouseHeritageProfile } from '../data/houseHeritageData';
-import { ALL_LAYERING_PROFILES, LayeringRole } from '../data/middleEastLayeringSystem';
+import { LayeringRole, getProfileForBottle } from '../data/middleEastLayeringSystem';
 import { IngredientArtwork } from './IngredientArtwork';
+import { UnifiedCausticStage3D } from './UnifiedCausticStage3D';
 
 interface HouseHeritageArchiveProps {
   bottles: Fragrance[];
@@ -19,6 +20,8 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
   const [selectedHouseId, setSelectedHouseId] = useState<string>(
     HOUSE_HERITAGE_ARCHIVE[0].id
   );
+  const [bottleSearch, setBottleSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | LayeringRole>('all');
 
   const activeHouse: HouseHeritageProfile = useMemo(
     () =>
@@ -29,53 +32,102 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
 
   const matchingBottles = useMemo(() => {
     return activeHouse.bottleIds
-      .map((id) => ({
-        fragrance: bottles.find((b) => b.id === id),
-        layerProfile: ALL_LAYERING_PROFILES.find((p) => p.id === id),
-      }))
+      .map((id) => {
+        const fragrance = bottles.find((b) => b.id === id);
+        if (!fragrance) return null;
+        const rawRole = fragrance.layerRole;
+        const role: LayeringRole =
+          rawRole === 'base_anchor' || rawRole === 'top_lift'
+            ? rawRole
+            : fragrance.temp === 'Fris'
+            ? 'top_lift'
+            : 'base_anchor';
+        return {
+          fragrance,
+          role,
+          layerProfile: getProfileForBottle(fragrance, role),
+        };
+      })
       .filter(
         (
           item
         ): item is {
           fragrance: Fragrance;
-          layerProfile: (typeof ALL_LAYERING_PROFILES)[number] | undefined;
-        } => Boolean(item.fragrance)
+          role: LayeringRole;
+          layerProfile: ReturnType<typeof getProfileForBottle>;
+        } => Boolean(item)
       );
   }, [activeHouse, bottles]);
+
+  const visibleBottles = useMemo(() => {
+    const q = bottleSearch.trim().toLowerCase();
+    return matchingBottles.filter(({ fragrance, role }) => {
+      if (roleFilter !== 'all' && role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        fragrance.name.toLowerCase().includes(q) ||
+        fragrance.house.toLowerCase().includes(q) ||
+        (fragrance.inspiredBy || '').toLowerCase().includes(q) ||
+        fragrance.notes.some((n) => n.toLowerCase().includes(q))
+      );
+    });
+  }, [matchingBottles, bottleSearch, roleFilter]);
+
+  const [previewBottleId, setPreviewBottleId] = useState<string>(
+    matchingBottles[0]?.fragrance.id || ''
+  );
+
+  useEffect(() => {
+    setBottleSearch('');
+    setRoleFilter('all');
+  }, [selectedHouseId]);
+
+  useEffect(() => {
+    if (!matchingBottles.some((m) => m.fragrance.id === previewBottleId)) {
+      setPreviewBottleId(matchingBottles[0]?.fragrance.id || '');
+    }
+  }, [matchingBottles, previewBottleId]);
+
+  const activePreviewEntry = useMemo(
+    () =>
+      matchingBottles.find((m) => m.fragrance.id === previewBottleId) ||
+      matchingBottles[0] ||
+      null,
+    [matchingBottles, previewBottleId]
+  );
 
   return (
     <div
       className="min-h-screen transition-[background] duration-700"
       style={{
         background:
-          'radial-gradient(circle at 50% 18%, #0b2447 0%, #051326 62%, #030a16 100%)',
+          'radial-gradient(circle at 50% 16%, #0D1322 0%, #080C16 62%, #050811 100%)',
       }}
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 sm:py-10 flex flex-col gap-8">
+      <div className="max-w-[1520px] mx-auto px-4 sm:px-8 py-8 sm:py-10 flex flex-col gap-8">
         {/* Header */}
         <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-white/12">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#f4d97c] flex items-center gap-2">
+            <p className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#D4AF37] flex items-center gap-2">
               <Compass className="w-3.5 h-3.5" />
-              <span>House & Line Heritage Archive · UAE & European Lineage</span>
+              <span>House &amp; Line Heritage Archive · Olfactory DNA &amp; Extraits</span>
             </p>
-            <h1 className="text-3xl sm:text-5xl font-medium uppercase tracking-[0.06em] text-white mt-2">
-              Parfumhuizen & Lijn-DNA
+            <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-white mt-2">
+              Parfumhuizen &amp; Lijn-DNA
             </h1>
             <p className="text-xs sm:text-sm text-[#cfd8e3]/75 max-w-2xl mt-2">
-              Verken de herkomst, flacon-architectuur en olfactorische afkomst achter het{' '}
-              <strong className="text-white font-medium">Base-Heavy + Top-Lift</strong> systeem en open bijbehorende flacons direct in 3D of 4D Layering.
+              Verken herkomst, flacon-architectuur en inspiratie-DNA van French Avenue, Lattafa, Arabiyat, Mykonos Extraits en Afnan—volledig geclassificeerd op concentratie en layering-rol zonder retail-genderlabels.
             </p>
           </div>
           <div className="text-[11px] font-mono text-[#cfd8e3]/65 uppercase tracking-widest">
-            {HOUSE_HERITAGE_ARCHIVE.length} Gearchiveerde Divisies · {matchingBottles.length} Actieve Flacons
+            {HOUSE_HERITAGE_ARCHIVE.length} Gearchiveerde Divisies · {matchingBottles.length} Flacons in Huis
           </div>
         </header>
 
         {/* Interactive House Selector Strip */}
         <section
           aria-label="Parfumhuis selector"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"
         >
           {HOUSE_HERITAGE_ARCHIVE.map((house) => {
             const selected = house.id === activeHouse.id;
@@ -84,13 +136,13 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                 key={house.id}
                 type="button"
                 onClick={() => setSelectedHouseId(house.id)}
-                className={`text-left rounded-2xl p-5 transition-all duration-300 cursor-pointer relative ${
+                className={`text-left rounded-2xl p-4 transition-all duration-300 cursor-pointer relative ${
                   selected
-                    ? 'optical-instrument border-white/30 -translate-y-0.5'
+                    ? 'optical-instrument border-[#D4AF37]/45 -translate-y-0.5'
                     : 'optical-well opacity-80 hover:opacity-100 hover:-translate-y-0.5'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center justify-between gap-2 mb-2">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{
@@ -102,13 +154,13 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                     {house.bottleIds.length} Flacons
                   </span>
                 </div>
-                <h2 className="text-base font-semibold text-white leading-snug">
+                <h2 className="text-sm font-semibold text-white leading-snug">
                   {house.name}
                 </h2>
                 <p className="text-[11px] text-[#cfd8e3]/70 mt-1 line-clamp-2 leading-relaxed">
                   {house.subtitle}
                 </p>
-                <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center gap-1.5 text-[10px] font-mono text-[#cfd8e3]/75">
+                <div className="mt-3 pt-2 border-t border-white/10 flex items-center gap-1.5 text-[10px] font-mono text-[#cfd8e3]/75">
                   <MapPin className="w-3 h-3 shrink-0" style={{ color: house.accentColor }} />
                   <span className="truncate">{house.origin}</span>
                 </div>
@@ -119,28 +171,114 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
 
         {/* Highlighted Matching Bottles for Selected House */}
         <section className="optical-instrument rounded-3xl p-5 sm:p-7">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-white/10">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 mb-5 border-b border-white/10">
             <div>
               <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#bae6fd]">
-                Gemarkeerde 3D Collectie-Matches
+                3D Collectie-Matches &amp; DNA Mapping
               </span>
               <h3 className="text-lg font-medium uppercase tracking-wider text-white mt-0.5">
                 Flacons van {activeHouse.name}
               </h3>
             </div>
-            <span className="text-xs font-mono text-[#cfd8e3]/65">
-              Klik om direct in 3D Lab of 4D Layering te laden
-            </span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {matchingBottles.length > 5 && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#cfd8e3]/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={bottleSearch}
+                    onChange={(e) => setBottleSearch(e.target.value)}
+                    placeholder="Zoek naam, noot of DNA..."
+                    aria-label="Zoek flacons in dit parfumhuis"
+                    className="pl-8 pr-3 py-1.5 rounded-lg bg-[#080C16] border border-white/15 text-xs text-white placeholder:text-[#cfd8e3]/45 focus:outline-none focus:border-[#BAE6FD] w-52"
+                  />
+                </div>
+              )}
+
+              <div className="inline-flex items-center p-0.5 rounded-lg optical-well gap-0.5">
+                {[
+                  { key: 'all', label: 'Alle' },
+                  { key: 'base_anchor', label: 'Base Anchor' },
+                  { key: 'top_lift', label: 'Top-Lift' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setRoleFilter(opt.key as 'all' | LayeringRole)}
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-mono transition cursor-pointer ${
+                      roleFilter === opt.key
+                        ? 'bg-white text-[#080C16] font-semibold'
+                        : 'text-[#cfd8e3]/70 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {matchingBottles.map(({ fragrance, layerProfile }, idx) => {
-              const role: LayeringRole = layerProfile?.role || 'base_anchor';
+          {/* Live 3D Caustic Preview Stage for Active Heritage House */}
+          {activePreviewEntry && (
+            <div className="mb-6 rounded-2xl overflow-hidden border border-white/12 bg-[#080C16]">
+              <div className="px-4 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#f4d97c]">
+                  3D Studio Inspectie · {activePreviewEntry.fragrance.house} {activePreviewEntry.fragrance.name}
+                  {activePreviewEntry.fragrance.inspiredBy && (
+                    <span className="text-[#BAE6FD] ml-2">
+                      · DNA → {activePreviewEntry.fragrance.inspiredBy}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                  {visibleBottles.slice(0, 12).map((m) => {
+                    const isSel = m.fragrance.id === activePreviewEntry.fragrance.id;
+                    return (
+                      <button
+                        key={m.fragrance.id}
+                        type="button"
+                        onClick={() => setPreviewBottleId(m.fragrance.id)}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-mono transition cursor-pointer ${
+                          isSel
+                            ? 'bg-white text-[#080C16] font-semibold'
+                            : 'bg-white/10 text-[#cfd8e3] hover:bg-white/20'
+                        }`}
+                      >
+                        {m.fragrance.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <UnifiedCausticStage3D
+                mode="solo"
+                bottle={activePreviewEntry.fragrance}
+                monumentalText="SCENTLAB"
+                showMonumentalText={true}
+                enableOrbit={true}
+                enableZoom={false}
+                lightingWarmth={0.55}
+                tiltDeg={14}
+                backdropColorHex="#080C16"
+                onBottleClick={onOpenBottleInLab}
+                className="h-[340px] sm:h-[380px]"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {visibleBottles.map(({ fragrance, role }, idx) => {
               const tint = fragrance.tint || activeHouse.accentColor;
               return (
                 <div
                   key={fragrance.id}
-                  className="optical-well rounded-2xl p-4 flex flex-col justify-between gap-4 border border-white/10 hover:border-white/25 transition-colors"
+                  onClick={() => setPreviewBottleId(fragrance.id)}
+                  className={`optical-well rounded-2xl p-4 flex flex-col justify-between gap-4 border transition-colors cursor-pointer ${
+                    activePreviewEntry?.fragrance.id === fragrance.id
+                      ? 'border-white/45'
+                      : 'border-white/10 hover:border-white/25'
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
@@ -155,10 +293,10 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                       </span>
                     </div>
 
-                    <div className="relative h-20 flex items-center justify-center mb-3">
+                    <div className="relative h-16 flex items-center justify-center mb-3">
                       <div
                         aria-hidden="true"
-                        className="w-20 h-20 rounded-full opacity-55"
+                        className="w-16 h-16 rounded-full opacity-55"
                         style={{
                           background: `radial-gradient(circle, ${tint}55 0%, transparent 72%)`,
                         }}
@@ -166,17 +304,25 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                       <IngredientArtwork
                         noteName={fragrance.notes[0] || 'amber'}
                         noteIndex={idx}
-                        className="w-14 h-14 absolute drop-shadow-[0_8px_14px_rgba(0,0,0,0.65)]"
+                        className="w-12 h-12 absolute drop-shadow-[0_8px_14px_rgba(0,0,0,0.65)]"
                       />
                     </div>
 
-                    <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#cfd8e3]/70">
-                      {fragrance.house}
+                    <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#cfd8e3]/70 flex items-center justify-between gap-2">
+                      <span className="truncate">{fragrance.house}</span>
+                      {fragrance.owned && (
+                        <span className="text-emerald-300 font-semibold shrink-0">Eigen</span>
+                      )}
                     </div>
-                    <div className="text-base font-semibold text-white mt-0.5">
+                    <div className="text-base font-semibold text-white mt-0.5 leading-snug">
                       {fragrance.name}
                     </div>
-                    <p className="text-[11px] text-[#cfd8e3]/75 mt-1.5 leading-relaxed">
+                    {fragrance.inspiredBy && (
+                      <div className="text-[11px] font-mono text-[#BAE6FD]/85 mt-0.5 truncate">
+                        DNA → {fragrance.inspiredBy}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-[#cfd8e3]/75 mt-1.5 leading-relaxed line-clamp-2">
                       {fragrance.notes.slice(0, 5).join(' · ')}
                     </p>
                   </div>
@@ -184,18 +330,24 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                   <div className="pt-3 border-t border-white/10 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onLoadIntoLayering(fragrance.id, role)}
-                      className="flex-1 px-3 py-2 rounded-lg bg-white text-[#051326] text-[11px] font-semibold font-mono uppercase tracking-wider hover:bg-[#d7e2ea] transition flex items-center justify-center gap-1 cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onLoadIntoLayering(fragrance.id, role);
+                      }}
+                      className="flex-1 px-3 py-2 rounded-lg bg-white text-[#080C16] text-[11px] font-semibold font-mono uppercase tracking-wider hover:bg-[#d7e2ea] transition flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Layers className="w-3.5 h-3.5" />
-                      <span>4D Layer</span>
+                      <span>Layer Studio</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => onOpenBottleInLab(fragrance.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenBottleInLab(fragrance.id);
+                      }}
                       className="px-3 py-2 rounded-lg optical-instrument text-[11px] font-mono text-[#cfd8e3] hover:text-white transition flex items-center gap-1 cursor-pointer"
                     >
-                      <span>3D Lab</span>
+                      <span>3D</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -212,7 +364,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
             <div className="lg:col-span-5 lg:pr-8 relative lg:after:content-[''] lg:after:absolute lg:after:right-0 lg:after:top-[2%] lg:after:h-[96%] lg:after:w-px lg:after:bg-[linear-gradient(to_bottom,transparent,rgba(255,255,255,0.16)_12%,rgba(255,255,255,0.16)_88%,transparent)]">
               <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.24em] text-[#f4d97c] mb-2">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>House DNA · Herkomst & Materiaal</span>
+                <span>House DNA · Herkomst &amp; Materiaal</span>
               </div>
               <h2 className="text-2xl font-medium uppercase tracking-wider text-white">
                 {activeHouse.name}
@@ -224,7 +376,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
               <div className="mt-6 space-y-4">
                 <div className="optical-well rounded-2xl p-4">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-[#f4d97c]/85 mb-1.5">
-                    Huisidentiteit & Positionering
+                    Huisidentiteit &amp; Positionering
                   </div>
                   <p className="text-xs sm:text-sm text-[#cfd8e3]/90 leading-relaxed">
                     {activeHouse.houseDna.overview}
@@ -233,7 +385,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
 
                 <div className="optical-well rounded-2xl p-4">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-[#bae6fd]/85 mb-1.5">
-                    Flacon-Architectuur & Tactiliteit
+                    Flacon-Architectuur &amp; Tactiliteit
                   </div>
                   <p className="text-xs sm:text-sm text-[#cfd8e3]/85 leading-relaxed">
                     {activeHouse.houseDna.bottleArchitecture}
@@ -242,7 +394,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
 
                 <div className="optical-well rounded-2xl p-4">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-white/80 mb-1.5">
-                    Olieconcentratie & Thermisch Gedrag
+                    Olieconcentratie &amp; Thermisch Gedrag
                   </div>
                   <p className="text-xs sm:text-sm text-[#cfd8e3]/85 leading-relaxed">
                     {activeHouse.houseDna.oilPhilosophy}
@@ -275,10 +427,10 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
             <div className="lg:col-span-7 lg:pl-8">
               <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.24em] text-[#bae6fd] mb-2">
                 <Layers className="w-3.5 h-3.5" />
-                <span>Line Lineage & Inspiration Map</span>
+                <span>Line Lineage &amp; Inspiration Map</span>
               </div>
               <h2 className="text-2xl font-medium uppercase tracking-wider text-white">
-                Lijn-Evolutie & Laagfunctie
+                Lijn-Evolutie &amp; Laagfunctie
               </h2>
               <p className="text-xs sm:text-sm text-[#cfd8e3]/80 mt-2 leading-relaxed">
                 {activeHouse.lineageMap.summary}
@@ -306,7 +458,7 @@ export const HouseHeritageArchive: React.FC<HouseHeritageArchiveProps> = ({
                       </div>
                       <div>
                         <div className="text-[10px] font-mono uppercase tracking-wider text-[#f4d97c]/80 mb-1">
-                          Inspiratie & Laag-Rol
+                          Inspiratie &amp; Laag-Rol
                         </div>
                         <p className="text-[#cfd8e3]/85">{line.inspirationContext}</p>
                       </div>

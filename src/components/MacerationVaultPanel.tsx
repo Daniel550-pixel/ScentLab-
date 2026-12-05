@@ -7,7 +7,9 @@ interface MacerationVaultPanelProps {
   baseBottle: Fragrance;
   topBottle: Fragrance;
   firstSprayDates: Record<string, string>;
+  purchaseDates?: Record<string, string>;
   onSetFirstSprayDate: (bottleId: string, isoDate: string | null) => void;
+  onSetPurchaseDate?: (bottleId: string, isoDate: string | null) => void;
 }
 
 function formatOffsetDate(daysAgo: number): string {
@@ -19,15 +21,24 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
   baseBottle,
   topBottle,
   firstSprayDates,
+  purchaseDates = {},
   onSetFirstSprayDate,
+  onSetPurchaseDate,
 }) => {
   const [targetRole, setTargetRole] = useState<'base' | 'top'>('base');
   const activeBottle = targetRole === 'base' ? baseBottle : topBottle;
   const loggedDate = firstSprayDates[activeBottle.id] || '';
+  const loggedPurchaseDate = purchaseDates[activeBottle.id] || '';
 
   const maturity = useMemo(
-    () => evaluateMacerationMaturity(activeBottle, loggedDate || null),
-    [activeBottle, loggedDate]
+    () =>
+      evaluateMacerationMaturity(
+        activeBottle,
+        loggedDate || null,
+        null,
+        loggedPurchaseDate || null
+      ),
+    [activeBottle, loggedDate, loggedPurchaseDate]
   );
 
   // Build SVG curve coordinates (width 420, height 138)
@@ -63,13 +74,13 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
         <div>
           <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#f4d97c] flex items-center gap-1.5">
             <FlaskConical className="w-3.5 h-3.5" />
-            <span>01. Maceration & Batch Aging Vault</span>
+            <span>Maceration &amp; Batch Tracker</span>
           </span>
           <h3 className="text-lg font-medium uppercase tracking-wider text-white mt-1">
-            4D Oxidatie- & Rijpingstracker
+            Batch Rijping · Aankoop vs. Eerste Spray
           </h3>
           <p className="text-xs text-[#cfd8e3]/75 mt-1">
-            Log de <strong className="text-white font-medium">First Spray Date</strong> om Midden-Oosterse EDP/Extrait-rijping te volgen en de 3D-vloeistofkleur te verdiepen.
+            Registreer zowel de <strong className="text-white font-medium">Aankoopdatum</strong> als de <strong className="text-white font-medium">Eerste Spraydatum</strong> en vergelijk de pre- vs. post-maceratie duur.
           </p>
         </div>
 
@@ -79,7 +90,7 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
             onClick={() => setTargetRole('base')}
             className={`px-3 py-1.5 rounded-md text-xs font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
               targetRole === 'base'
-                ? 'bg-white text-[#051326] font-semibold'
+                ? 'bg-white text-[#080C16] font-semibold'
                 : 'text-[#cfd8e3]/75 hover:text-white'
             }`}
           >
@@ -90,7 +101,7 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
             onClick={() => setTargetRole('top')}
             className={`px-3 py-1.5 rounded-md text-xs font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
               targetRole === 'top'
-                ? 'bg-white text-[#051326] font-semibold'
+                ? 'bg-white text-[#080C16] font-semibold'
                 : 'text-[#cfd8e3]/75 hover:text-white'
             }`}
           >
@@ -99,63 +110,104 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
         </div>
       </div>
 
-      {/* Date Input + Quick Log Presets */}
+      {/* Purchase Date + First Spray Date Inputs & Quick Log Presets */}
       <div className="optical-well rounded-2xl p-4 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label
-            htmlFor={`maceration-date-${activeBottle.id}`}
-            className="text-xs font-mono text-[#cfd8e3]/85 flex items-center gap-2"
-          >
-            <Calendar className="w-3.5 h-3.5 text-[#d4af37]" />
-            <span>First Spray Date ({activeBottle.house} {activeBottle.name})</span>
-          </label>
-          <div className="flex items-center gap-2">
-            <input
-              id={`maceration-date-${activeBottle.id}`}
-              type="date"
-              max={formatOffsetDate(0)}
-              value={loggedDate}
-              onChange={(e) => onSetFirstSprayDate(activeBottle.id, e.target.value || null)}
-              className="px-2.5 py-1.5 rounded-lg bg-[#040d1b] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#d4af37]"
-            />
-            {loggedDate && (
-              <button
-                type="button"
-                onClick={() => onSetFirstSprayDate(activeBottle.id, null)}
-                aria-label="Wis first spray date"
-                className="p-1.5 rounded-lg optical-instrument text-[#cfd8e3]/70 hover:text-white cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="flex items-center justify-between gap-2 bg-white/[0.03] border border-white/8 rounded-xl px-3 py-2">
+            <label
+              htmlFor={`purchase-date-${activeBottle.id}`}
+              className="text-xs font-mono text-[#cfd8e3]/85 flex items-center gap-2"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#BAE6FD]" />
+              <span>Aankoopdatum</span>
+            </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                id={`purchase-date-${activeBottle.id}`}
+                type="date"
+                max={formatOffsetDate(0)}
+                value={loggedPurchaseDate}
+                onChange={(e) =>
+                  onSetPurchaseDate?.(activeBottle.id, e.target.value || null)
+                }
+                className="px-2.5 py-1 rounded-lg bg-[#080C16] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#BAE6FD]"
+              />
+              {loggedPurchaseDate && onSetPurchaseDate && (
+                <button
+                  type="button"
+                  onClick={() => onSetPurchaseDate(activeBottle.id, null)}
+                  aria-label="Wis aankoopdatum"
+                  className="p-1.5 rounded-lg optical-instrument text-[#cfd8e3]/70 hover:text-white cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 bg-white/[0.03] border border-white/8 rounded-xl px-3 py-2">
+            <label
+              htmlFor={`maceration-date-${activeBottle.id}`}
+              className="text-xs font-mono text-[#cfd8e3]/85 flex items-center gap-2"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#d4af37]" />
+              <span>Eerste Spray</span>
+            </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                id={`maceration-date-${activeBottle.id}`}
+                type="date"
+                max={formatOffsetDate(0)}
+                value={loggedDate}
+                onChange={(e) => onSetFirstSprayDate(activeBottle.id, e.target.value || null)}
+                className="px-2.5 py-1 rounded-lg bg-[#080C16] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#d4af37]"
+              />
+              {loggedDate && (
+                <button
+                  type="button"
+                  onClick={() => onSetFirstSprayDate(activeBottle.id, null)}
+                  aria-label="Wis eerste spraydatum"
+                  className="p-1.5 rounded-lg optical-instrument text-[#cfd8e3]/70 hover:text-white cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="text-[10px] font-mono text-[#cfd8e3]/55 mr-1">Snel loggen:</span>
-          {[
-            { label: 'Vandaag (W0)', days: 0 },
-            { label: '14d (Week 2)', days: 14 },
-            { label: '35d (Week 5)', days: 35 },
-            { label: '70d (Week 10)', days: 70 },
-          ].map((preset) => {
-            const presetIso = formatOffsetDate(preset.days);
-            const active = loggedDate === presetIso;
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => onSetFirstSprayDate(activeBottle.id, presetIso)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#d4af37] text-[#051326] font-semibold'
-                    : 'bg-white/5 text-[#cfd8e3]/80 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-mono text-[#cfd8e3]/55 mr-1">Snel loggen open-datum:</span>
+            {[
+              { label: 'Vandaag (W0)', days: 0 },
+              { label: '14d (Week 2)', days: 14 },
+              { label: '35d (Week 5)', days: 35 },
+              { label: '70d (Week 10)', days: 70 },
+            ].map((preset) => {
+              const presetIso = formatOffsetDate(preset.days);
+              const active = loggedDate === presetIso;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => onSetFirstSprayDate(activeBottle.id, presetIso)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#d4af37] text-[#080C16] font-semibold'
+                      : 'bg-white/5 text-[#cfd8e3]/80 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+          {maturity.daysOwned !== null && (
+            <span className="text-[11px] font-mono text-[#BAE6FD] tabular-nums">
+              In bezit: {maturity.daysOwned} dagen
+            </span>
+          )}
         </div>
       </div>
 
@@ -295,10 +347,54 @@ export const MacerationVaultPanel: React.FC<MacerationVaultPanelProps> = ({
         </div>
         <div className="optical-well rounded-xl p-3">
           <div className="text-[10px] font-mono uppercase tracking-wider text-[#cfd8e3]/65">
-            Schatting Duur
+            Rijpingswinst
           </div>
           <div className="text-lg font-mono font-semibold text-[#bae6fd] tabular-nums mt-0.5">
             +{maturity.estimatedLongevityBonusHours.toFixed(1)}h
+          </div>
+        </div>
+      </div>
+
+      {/* Pre- vs. Post-Maceration Longevity Comparison */}
+      <div className="optical-well rounded-xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between text-[11px] font-mono">
+          <span className="text-[#cfd8e3]/75 uppercase tracking-wider">
+            Pre- vs. Post-Maceratie Houdbaarheid
+          </span>
+          <span className="text-white font-semibold tabular-nums">
+            {maturity.preMacerationLongevityHours.toFixed(1)}h → {maturity.postMacerationLongevityHours.toFixed(1)}h
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5 text-[10px] font-mono">
+            <span className="w-16 text-[#cfd8e3]/60 shrink-0">Pre-Mac</span>
+            <div className="flex-1 h-1.5 rounded-full bg-white/8 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#7dd3fc]/70 transition-all duration-300"
+                style={{
+                  width: `${Math.min(100, (maturity.preMacerationLongevityHours / 16) * 100)}%`,
+                }}
+              />
+            </div>
+            <span className="w-10 text-right text-[#cfd8e3]/80 tabular-nums">
+              {maturity.preMacerationLongevityHours.toFixed(1)}h
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 text-[10px] font-mono">
+            <span className="w-16 text-[#f4d97c] shrink-0">Post-Mac</span>
+            <div className="flex-1 h-1.5 rounded-full bg-white/8 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#d4af37] to-[#f4d97c] transition-all duration-300"
+                style={{
+                  width: `${Math.min(100, (maturity.postMacerationLongevityHours / 16) * 100)}%`,
+                }}
+              />
+            </div>
+            <span className="w-10 text-right text-[#f4d97c] font-semibold tabular-nums">
+              {maturity.postMacerationLongevityHours.toFixed(1)}h
+            </span>
           </div>
         </div>
       </div>

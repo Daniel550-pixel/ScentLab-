@@ -2,11 +2,19 @@ import * as THREE from 'three';
 import { Fragrance } from '../types/fragrance';
 import { buildPerfumeBottleGroup, BuiltBottleResult } from './bottleBuilder';
 import { getNoteMeta } from '../utils/layeringEngine';
+import {
+  CausticPedestalHandle,
+  createMonumentalBackdropPlane,
+  createObsidianCausticPedestal,
+} from './causticPedestalStage';
+
+export type DualStageViewMode = 'dual' | 'solo_base' | 'solo_top';
 
 export interface DualLayerStageController {
   rootGroup: THREE.Group;
   hitMeshes: THREE.Mesh[];
   setPair: (base: Fragrance, topLift: Fragrance) => void;
+  setViewMode: (mode: DualStageViewMode) => void;
   updateFrame: (params: {
     elapsed: number;
     delta: number;
@@ -287,12 +295,20 @@ export function createDualLayerStageController(options: {
   rootGroup.add(rigGroup);
 
   const baseAnchorGroup = new THREE.Group();
-  baseAnchorGroup.position.set(-0.92, 0, -0.06);
+  baseAnchorGroup.position.set(-0.98, 0, -0.04);
   rigGroup.add(baseAnchorGroup);
 
   const topLiftGroup = new THREE.Group();
-  topLiftGroup.position.set(0.92, 0.04, 0.12);
+  topLiftGroup.position.set(0.98, 0, 0.08);
   rigGroup.add(topLiftGroup);
+
+  const baseBottlePivot = new THREE.Group();
+  baseBottlePivot.position.set(0, 0.78, 0);
+  baseAnchorGroup.add(baseBottlePivot);
+
+  const topBottlePivot = new THREE.Group();
+  topBottlePivot.position.set(0, 0.78, 0);
+  topLiftGroup.add(topBottlePivot);
 
   const sharedDisposables: Array<{ dispose: () => void }> = [];
   const trackShared = <T extends { dispose: () => void }>(item: T): T => {
@@ -300,47 +316,50 @@ export function createDualLayerStageController(options: {
     return item;
   };
 
-  // Sculpted obsidian-brass dual pedestals for grounded physical optics
-  const plinthGeo = trackShared(new THREE.CylinderGeometry(0.62, 0.68, 0.06, 48));
-  const plinthMat = trackShared(
-    new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#091629'),
-      metalness: 0.42,
-      roughness: 0.28,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.14,
-    })
-  );
+  // Monumental "SCENTLAB" typography behind bottles in 3D depth for genuine glass refraction
+  const backdropText = createMonumentalBackdropPlane({
+    text: 'SCENTLAB',
+    width: 6.8,
+    height: 1.85,
+    textColor: '#d0dae5',
+    opacity: 0.78,
+    maxAnisotropy: options.maxAnisotropy,
+  });
+  backdropText.mesh.position.set(0, 0.88, -1.72);
+  rigGroup.add(backdropText.mesh);
+  trackShared(backdropText);
 
-  const rimGeo = trackShared(new THREE.TorusGeometry(0.625, 0.008, 10, 48));
-  rimGeo.rotateX(Math.PI / 2);
-  const rimMatBase = trackShared(
-    new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#d4af37'),
-      emissive: new THREE.Color('#b45309'),
-      emissiveIntensity: 0.35,
-      metalness: 0.9,
-      roughness: 0.2,
-    })
-  );
-  const rimMatTop = trackShared(
-    new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#bae6fd'),
-      emissive: new THREE.Color('#0ea5e9'),
-      emissiveIntensity: 0.35,
-      metalness: 0.9,
-      roughness: 0.2,
-    })
-  );
+  // Twin textured dark-stone obsidian pedestals with real-time liquid caustics
+  const basePedestal: CausticPedestalHandle = createObsidianCausticPedestal({
+    radius: 0.74,
+    height: 0.14,
+    initialColor: '#d4af37',
+    isSoftwareGl: options.isSoftwareGl,
+    maxAnisotropy: options.maxAnisotropy,
+  });
+  basePedestal.group.position.y = -0.14;
+  baseAnchorGroup.add(basePedestal.group);
+  trackShared(basePedestal);
 
-  // Expanding 4D sillage projection rings on stage floor
-  const sillageGeo = trackShared(new THREE.RingGeometry(0.68, 0.715, 48));
+  const topPedestal: CausticPedestalHandle = createObsidianCausticPedestal({
+    radius: 0.72,
+    height: 0.14,
+    initialColor: '#38bdf8',
+    isSoftwareGl: options.isSoftwareGl,
+    maxAnisotropy: options.maxAnisotropy,
+  });
+  topPedestal.group.position.y = -0.14;
+  topLiftGroup.add(topPedestal.group);
+  trackShared(topPedestal);
+
+  // Expanding 4D sillage projection rings on stage floor around pedestals
+  const sillageGeo = trackShared(new THREE.RingGeometry(0.76, 0.79, 48));
   sillageGeo.rotateX(-Math.PI / 2);
   const sillageMatBase = trackShared(
     new THREE.MeshBasicMaterial({
       color: new THREE.Color('#d4af37'),
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.3,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
@@ -349,36 +368,18 @@ export function createDualLayerStageController(options: {
     new THREE.MeshBasicMaterial({
       color: new THREE.Color('#7dd3fc'),
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.3,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
 
-  const basePlinth = new THREE.Mesh(plinthGeo, plinthMat);
-  basePlinth.position.y = -0.032;
-  basePlinth.receiveShadow = !options.isSoftwareGl;
-  baseAnchorGroup.add(basePlinth);
-
-  const baseRim = new THREE.Mesh(rimGeo, rimMatBase);
-  baseRim.position.y = 0.0;
-  baseAnchorGroup.add(baseRim);
-
   const baseSillageRing = new THREE.Mesh(sillageGeo, sillageMatBase);
-  baseSillageRing.position.y = -0.058;
+  baseSillageRing.position.y = -0.282;
   baseAnchorGroup.add(baseSillageRing);
 
-  const topPlinth = new THREE.Mesh(plinthGeo, plinthMat);
-  topPlinth.position.y = -0.032;
-  topPlinth.receiveShadow = !options.isSoftwareGl;
-  topLiftGroup.add(topPlinth);
-
-  const topRim = new THREE.Mesh(rimGeo, rimMatTop);
-  topRim.position.y = 0.0;
-  topLiftGroup.add(topRim);
-
   const topSillageRing = new THREE.Mesh(sillageGeo, sillageMatTop);
-  topSillageRing.position.y = -0.058;
+  topSillageRing.position.y = -0.282;
   topLiftGroup.add(topSillageRing);
 
   // Hitboxes for hover & click interaction
@@ -391,17 +392,20 @@ export function createDualLayerStageController(options: {
     })
   );
   const baseHitMesh = new THREE.Mesh(hitGeo, hitMat);
-  baseHitMesh.position.set(0, 0.9, 0);
+  baseHitMesh.position.set(0, 0.85, 0);
   baseHitMesh.userData.layerRole = 'base';
   baseAnchorGroup.add(baseHitMesh);
 
   const topHitMesh = new THREE.Mesh(hitGeo, hitMat);
-  topHitMesh.position.set(0, 0.9, 0);
+  topHitMesh.position.set(0, 0.85, 0);
   topHitMesh.userData.layerRole = 'top';
   topLiftGroup.add(topHitMesh);
 
   let builtBase: BuiltBottleResult | null = null;
   let builtTop: BuiltBottleResult | null = null;
+  let activeBaseTint = '#d4af37';
+  let activeTopTint = '#38bdf8';
+  let currentViewMode: DualStageViewMode = 'dual';
   const ingredientGroup = new THREE.Group();
   rigGroup.add(ingredientGroup);
 
@@ -410,12 +414,12 @@ export function createDualLayerStageController(options: {
 
   const clearPair = () => {
     if (builtBase) {
-      baseAnchorGroup.remove(builtBase.group);
+      baseBottlePivot.remove(builtBase.group);
       builtBase.dispose();
       builtBase = null;
     }
     if (builtTop) {
-      topLiftGroup.remove(builtTop.group);
+      topBottlePivot.remove(builtTop.group);
       builtTop.dispose();
       builtTop = null;
     }
@@ -442,15 +446,14 @@ export function createDualLayerStageController(options: {
     notes.forEach((noteName, idx) => {
       const built = buildCompositeIngredientCluster(noteName, idx, trackLocal);
 
-      // Fan composite ingredient clusters BEHIND and around the bottle base/flanks
       const angle =
         role === 'base'
           ? Math.PI * 0.72 + idx * 0.42
           : Math.PI * 0.28 - idx * 0.42;
-      const radius = 0.74 + (idx % 2) * 0.24;
+      const radius = 0.78 + (idx % 2) * 0.22;
       const x = anchorX + Math.cos(angle) * radius;
-      const z = anchorZ - 0.36 - Math.abs(Math.sin(angle)) * 0.34;
-      const y = role === 'base' ? 0.28 + idx * 0.22 : 0.46 + idx * 0.22;
+      const z = anchorZ - 0.38 - Math.abs(Math.sin(angle)) * 0.34;
+      const y = role === 'base' ? 0.34 + idx * 0.22 : 0.48 + idx * 0.22;
 
       built.group.position.set(x, y, z);
       built.group.rotation.set(idx * 0.45, idx * 0.85, idx * 0.25);
@@ -463,34 +466,42 @@ export function createDualLayerStageController(options: {
         baseOffset: new THREE.Vector3(x, y, z),
         orbitPhase: idx * 1.25 + (role === 'top' ? Math.PI : 0),
         rotSpeed: new THREE.Vector3(0.32 + idx * 0.06, 0.44 + idx * 0.05, 0.2),
-        baseScale: role === 'base' ? 1.04 : 0.96,
+        baseScale: role === 'base' ? 1.02 : 0.94,
       });
     });
   };
 
   const setPair = (base: Fragrance, topLift: Fragrance) => {
     clearPair();
+    activeBaseTint = base.tint || '#d4af37';
+    activeTopTint = topLift.tint || '#38bdf8';
 
     builtBase = buildPerfumeBottleGroup(base, {
       isSoftwareGl: options.isSoftwareGl,
       maxAnisotropy: options.maxAnisotropy,
       detailLevel: options.isSoftwareGl ? 'boutique' : 'studio',
     });
-    builtBase.group.scale.setScalar(1.04);
-    builtBase.group.rotation.y = 0.22;
-    baseAnchorGroup.add(builtBase.group);
+    builtBase.group.position.set(0, -0.78, 0);
+    baseBottlePivot.add(builtBase.group);
 
     builtTop = buildPerfumeBottleGroup(topLift, {
       isSoftwareGl: options.isSoftwareGl,
       maxAnisotropy: options.maxAnisotropy,
       detailLevel: options.isSoftwareGl ? 'boutique' : 'studio',
     });
-    builtTop.group.scale.setScalar(0.94);
-    builtTop.group.rotation.y = -0.24;
-    topLiftGroup.add(builtTop.group);
+    builtTop.group.position.set(0, -0.78, 0);
+    topBottlePivot.add(builtTop.group);
 
-    spawnIngredientsForBottle(base, 'base', -0.92, -0.06);
-    spawnIngredientsForBottle(topLift, 'top', 0.92, 0.12);
+    spawnIngredientsForBottle(base, 'base', -0.98, -0.04);
+    spawnIngredientsForBottle(topLift, 'top', 0.98, 0.08);
+  };
+
+  const setViewMode = (mode: DualStageViewMode) => {
+    currentViewMode = mode;
+    baseAnchorGroup.visible = mode !== 'solo_top';
+    topLiftGroup.visible = mode !== 'solo_base';
+    baseHitMesh.visible = mode !== 'solo_top';
+    topHitMesh.visible = mode !== 'solo_base';
   };
 
   const updateFrame: DualLayerStageController['updateFrame'] = ({
@@ -504,38 +515,71 @@ export function createDualLayerStageController(options: {
     topSprays,
   }) => {
     // 1. Subtle physical pointer parallax tilt on stage rig
-    const targetRotY = pointerX * 0.15;
-    const targetRotX = -pointerY * 0.065;
+    const targetRotY = pointerX * 0.14;
+    const targetRotX = -pointerY * 0.055;
     rigGroup.rotation.y = THREE.MathUtils.damp(rigGroup.rotation.y, targetRotY, 6, delta);
     rigGroup.rotation.x = THREE.MathUtils.damp(rigGroup.rotation.x, targetRotX, 6, delta);
 
-    // 2. Smooth hover elevation + subtle ratio micro-scale
-    const baseElevTarget = hoveredRole === 'base' ? 0.12 : 0;
-    const topElevTarget = hoveredRole === 'top' ? 0.16 : 0.04;
-    baseAnchorGroup.position.y = THREE.MathUtils.damp(
-      baseAnchorGroup.position.y,
-      baseElevTarget,
-      8,
+    // Smoothly position slots for Dual vs Solo Hero view
+    const baseTargetX = currentViewMode === 'solo_base' ? 0 : -0.98;
+    const topTargetX = currentViewMode === 'solo_top' ? 0 : 0.98;
+    baseAnchorGroup.position.x = THREE.MathUtils.damp(
+      baseAnchorGroup.position.x,
+      baseTargetX,
+      7,
       delta
     );
-    topLiftGroup.position.y = THREE.MathUtils.damp(
-      topLiftGroup.position.y,
-      topElevTarget,
-      8,
+    topLiftGroup.position.x = THREE.MathUtils.damp(
+      topLiftGroup.position.x,
+      topTargetX,
+      7,
       delta
     );
 
+    // 2. Levitating tilted hero pose (~13 deg) + subtle floating oscillation & hover lift
+    const baseFloat = Math.sin(elapsed * 1.15) * 0.036;
+    const topFloat = Math.cos(elapsed * 1.2) * 0.036;
+    const baseElevTarget = 0.8 + baseFloat + (hoveredRole === 'base' ? 0.09 : 0);
+    const topElevTarget = 0.82 + topFloat + (hoveredRole === 'top' ? 0.09 : 0);
+
+    baseBottlePivot.position.y = THREE.MathUtils.damp(
+      baseBottlePivot.position.y,
+      baseElevTarget,
+      7,
+      delta
+    );
+    topBottlePivot.position.y = THREE.MathUtils.damp(
+      topBottlePivot.position.y,
+      topElevTarget,
+      7,
+      delta
+    );
+
+    const baseTiltZ = currentViewMode === 'solo_base' ? -THREE.MathUtils.degToRad(14) : -THREE.MathUtils.degToRad(12.5);
+    const topTiltZ = currentViewMode === 'solo_top' ? -THREE.MathUtils.degToRad(14) : THREE.MathUtils.degToRad(12.5);
+
+    baseBottlePivot.rotation.set(
+      THREE.MathUtils.degToRad(3.2),
+      0.2 + Math.sin(elapsed * 0.55) * 0.07,
+      baseTiltZ + Math.cos(elapsed * 0.75) * 0.015
+    );
+    topBottlePivot.rotation.set(
+      THREE.MathUtils.degToRad(3.2),
+      -0.22 - Math.sin(elapsed * 0.6) * 0.07,
+      topTiltZ + Math.sin(elapsed * 0.75) * 0.015
+    );
+
     if (builtBase) {
-      const targetScale = 1.02 + baseSprays * 0.025 + (hoveredRole === 'base' ? 0.03 : 0);
+      const mult = currentViewMode === 'solo_base' ? 1.1 : 1.0;
+      const targetScale = (0.98 + baseSprays * 0.022 + (hoveredRole === 'base' ? 0.03 : 0)) * mult;
       const nextS = THREE.MathUtils.damp(builtBase.group.scale.x, targetScale, 7, delta);
       builtBase.group.scale.setScalar(nextS);
-      builtBase.group.rotation.y = 0.22 + Math.sin(elapsed * 0.55) * 0.08;
     }
     if (builtTop) {
-      const targetScale = 0.92 + topSprays * 0.022 + (hoveredRole === 'top' ? 0.03 : 0);
+      const mult = currentViewMode === 'solo_top' ? 1.1 : 1.0;
+      const targetScale = (0.94 + topSprays * 0.02 + (hoveredRole === 'top' ? 0.03 : 0)) * mult;
       const nextS = THREE.MathUtils.damp(builtTop.group.scale.x, targetScale, 7, delta);
       builtTop.group.scale.setScalar(nextS);
-      builtTop.group.rotation.y = -0.24 - Math.sin(elapsed * 0.62) * 0.08;
     }
 
     // 3. 4D 12-Hour Wear Timeline Progression (0h Opening -> 2h Heart -> 6h Dry-Down -> 10h+ Skin)
@@ -551,13 +595,26 @@ export function createDualLayerStageController(options: {
         : Math.max(0.75, 1.22 - ((timeHours - 7.0) / 5.0) * 0.38);
 
     for (const node of ingredientNodes) {
+      const isVisibleForMode =
+        currentViewMode === 'dual' ||
+        (currentViewMode === 'solo_base' && node.role === 'base') ||
+        (currentViewMode === 'solo_top' && node.role === 'top');
+      node.object.visible = isVisibleForMode;
+      if (!isVisibleForMode) continue;
+
       const roleMult = node.role === 'top' ? topDominance : baseDominance;
       const hoverBoost = hoveredRole === node.role ? 0.16 : 0;
       const bobY = Math.sin(elapsed * 1.15 + node.orbitPhase) * 0.065;
       const swayX = Math.cos(elapsed * 0.8 + node.orbitPhase) * 0.04;
+      const soloShiftX =
+        currentViewMode === 'solo_base'
+          ? 0.98
+          : currentViewMode === 'solo_top'
+          ? -0.98
+          : 0;
 
       _tmpVec.set(
-        node.baseOffset.x + swayX,
+        node.baseOffset.x + soloShiftX + swayX,
         node.baseOffset.y + bobY + hoverBoost,
         node.baseOffset.z + (roleMult - 1) * 0.28
       );
@@ -576,26 +633,29 @@ export function createDualLayerStageController(options: {
       }
     }
 
+    // Update real-time GLSL liquid caustics on twin obsidian pedestals
+    basePedestal.update({
+      elapsed,
+      causticColorHex: activeBaseTint,
+      intensity: 0.96 + baseDominance * 0.35 + (hoveredRole === 'base' ? 0.25 : 0),
+      tiltOffsetX: Math.sin(-baseTiltZ) * 0.45,
+      tiltOffsetZ: 0.12,
+    });
+    topPedestal.update({
+      elapsed: elapsed + 1.2,
+      causticColorHex: activeTopTint,
+      intensity: 0.94 + topDominance * 0.35 + (hoveredRole === 'top' ? 0.25 : 0),
+      tiltOffsetX: Math.sin(-topTiltZ) * 0.45,
+      tiltOffsetZ: 0.12,
+    });
+
     // Animate floor sillage projection rings with 12-hour timeline & spray counts
-    const baseRingScale = 0.92 + baseDominance * 0.22 + (baseSprays - 2) * 0.06 + Math.sin(elapsed * 1.4) * 0.02;
-    const topRingScale = 0.92 + topDominance * 0.24 + (topSprays - 3) * 0.05 + Math.cos(elapsed * 1.6) * 0.02;
+    const baseRingScale = 0.96 + baseDominance * 0.22 + (baseSprays - 2) * 0.05 + Math.sin(elapsed * 1.4) * 0.02;
+    const topRingScale = 0.96 + topDominance * 0.22 + (topSprays - 3) * 0.045 + Math.cos(elapsed * 1.6) * 0.02;
     baseSillageRing.scale.setScalar(THREE.MathUtils.damp(baseSillageRing.scale.x, baseRingScale, 6, delta));
     topSillageRing.scale.setScalar(THREE.MathUtils.damp(topSillageRing.scale.x, topRingScale, 6, delta));
-    sillageMatBase.opacity = 0.14 + baseDominance * 0.18;
-    sillageMatTop.opacity = 0.14 + topDominance * 0.18;
-
-    rimMatBase.emissiveIntensity = THREE.MathUtils.damp(
-      rimMatBase.emissiveIntensity,
-      0.28 * baseDominance + (hoveredRole === 'base' ? 0.35 : 0),
-      6,
-      delta
-    );
-    rimMatTop.emissiveIntensity = THREE.MathUtils.damp(
-      rimMatTop.emissiveIntensity,
-      0.28 * topDominance + (hoveredRole === 'top' ? 0.35 : 0),
-      6,
-      delta
-    );
+    sillageMatBase.opacity = 0.12 + baseDominance * 0.16;
+    sillageMatTop.opacity = 0.12 + topDominance * 0.16;
   };
 
   const dispose = () => {
@@ -607,6 +667,7 @@ export function createDualLayerStageController(options: {
     rootGroup,
     hitMeshes: [baseHitMesh, topHitMesh],
     setPair,
+    setViewMode,
     updateFrame,
     dispose,
   };

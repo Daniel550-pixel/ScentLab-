@@ -62,6 +62,12 @@ import {
   createContactShadowTexture,
   createWalnutGrainTexture,
 } from '../three/proceduralTextures';
+import {
+  CausticPedestalHandle,
+  createMonumentalBackdropPlane,
+  createObsidianCausticPedestal,
+  MonumentalBackdropHandle,
+} from '../three/causticPedestalStage';
 
 const BOUTIQUE_REFERENCE_IMG = '/assets/aistudio/IMG_8779_03d29778.jpeg';
 
@@ -146,6 +152,8 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
   const [soundscapeEnabled, setSoundscapeEnabled] = useState(false);
   const [soundscapeVolume, setSoundscapeVolume] = useState(0.45);
   const [scentAtmosphereEnabled, setScentAtmosphereEnabled] = useState(true);
+  const [causticStudioEnabled, setCausticStudioEnabled] = useState(true);
+  const [heroLevitationEnabled, setHeroLevitationEnabled] = useState(true);
   const soundscapeRef = useRef<AtelierSoundscapeEngine | null>(null);
 
   useEffect(() => {
@@ -196,6 +204,16 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
   const hoveredBoutiqueIdRef = useRef<string | null>(null);
   const selectedBottleIdRef = useRef(bottle.id);
   selectedBottleIdRef.current = bottle.id;
+  const activeBottleTintRef = useRef(bottle.tint);
+  activeBottleTintRef.current = bottle.tint;
+  const activePartnerTintRef = useRef(activePairing?.partner.tint || null);
+  activePartnerTintRef.current = activePairing?.partner.tint || null;
+  const causticStudioRef = useRef(causticStudioEnabled);
+  causticStudioRef.current = causticStudioEnabled;
+  const heroLevitationRef = useRef(heroLevitationEnabled);
+  heroLevitationRef.current = heroLevitationEnabled;
+  const showBackdropIn3DRef = useRef(showBackdropIn3D);
+  showBackdropIn3DRef.current = showBackdropIn3D;
   const onSelectBottleRef = useRef(onSelectBottle);
   onSelectBottleRef.current = onSelectBottle;
 
@@ -211,6 +229,9 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
   const carouselRootRef = useRef<THREE.Group | null>(null);
   const boutiqueBuiltRef = useRef<BuiltBoutiqueResult | null>(null);
   const carouselCtrlRef = useRef<CarouselStageController | null>(null);
+  const causticPedestalRef = useRef<CausticPedestalHandle | null>(null);
+  const monumentalBackdropRef = useRef<MonumentalBackdropHandle | null>(null);
+  const vitrineGroupRef = useRef<THREE.Group | null>(null);
 
   const stageGroupRef = useRef<THREE.Group | null>(null);
   const primaryBuiltRef = useRef<BuiltBottleResult | null>(null);
@@ -591,6 +612,11 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
 
     // Grounded Boutique Glass-Topped Walnut Vitrine Plinth + Recessed Warm LED Strip
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const vitrineGroup = new THREE.Group();
+    vitrineGroup.visible = false;
+    inspectorRoot.add(vitrineGroup);
+    vitrineGroupRef.current = vitrineGroup;
+
     const walnutTex = createWalnutGrainTexture(maxAnisotropy);
 
     const plinthGeo = new THREE.CylinderGeometry(1.52, 1.62, 0.085, 64);
@@ -605,7 +631,7 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = -0.082;
     plinth.receiveShadow = !isSoftwareGl;
-    inspectorRoot.add(plinth);
+    vitrineGroup.add(plinth);
 
     const ledStripGeo = new THREE.TorusGeometry(1.535, 0.013, 12, 64);
     ledStripGeo.rotateX(Math.PI / 2);
@@ -618,7 +644,7 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
     });
     const ledStrip = new THREE.Mesh(ledStripGeo, ledStripMat);
     ledStrip.position.y = -0.034;
-    inspectorRoot.add(ledStrip);
+    vitrineGroup.add(ledStrip);
 
     const glassTopGeo = new THREE.CylinderGeometry(1.56, 1.57, 0.036, 64);
     const glassTopMat = new THREE.MeshPhysicalMaterial({
@@ -637,7 +663,7 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
     const glassTop = new THREE.Mesh(glassTopGeo, glassTopMat);
     glassTop.position.y = -0.018;
     glassTop.receiveShadow = !isSoftwareGl;
-    inspectorRoot.add(glassTop);
+    vitrineGroup.add(glassTop);
 
     const plinthRimGeo = new THREE.TorusGeometry(1.565, 0.009, 10, 64);
     plinthRimGeo.rotateX(Math.PI / 2);
@@ -650,7 +676,7 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
     });
     const plinthRim = new THREE.Mesh(plinthRimGeo, plinthRimMat);
     plinthRim.position.y = 0.001;
-    inspectorRoot.add(plinthRim);
+    vitrineGroup.add(plinthRim);
 
     const shadowTex = createContactShadowTexture();
     const shadowPlaneGeo = new THREE.PlaneGeometry(2.6, 2.6);
@@ -666,7 +692,31 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
     });
     const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
     shadowPlane.position.y = 0.002;
-    inspectorRoot.add(shadowPlane);
+    vitrineGroup.add(shadowPlane);
+
+    // Unified Obsidian Caustic Pedestal & Monumental SCENTLAB Depth Backdrop
+    const causticPedestal = createObsidianCausticPedestal({
+      radius: 1.06,
+      height: 0.16,
+      initialColor: activeBottleTintRef.current,
+      isSoftwareGl,
+      maxAnisotropy,
+    });
+    causticPedestal.group.position.set(0, -0.02, 0);
+    inspectorRoot.add(causticPedestal.group);
+    causticPedestalRef.current = causticPedestal;
+
+    const monumentalBackdrop = createMonumentalBackdropPlane({
+      text: 'SCENTLAB',
+      width: 6.1,
+      height: 1.58,
+      textColor: '#d0dae4',
+      opacity: 0.9,
+      maxAnisotropy,
+    });
+    monumentalBackdrop.mesh.position.set(0, 0.96, -1.78);
+    inspectorRoot.add(monumentalBackdrop.mesh);
+    monumentalBackdropRef.current = monumentalBackdrop;
 
     const stageGroup = new THREE.Group();
     inspectorRoot.add(stageGroup);
@@ -1196,6 +1246,77 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
       } else {
         controls.autoRotate = autoRotateRef.current && !isSoftwareGl;
 
+        const useCausticStage =
+          causticStudioRef.current && !showBackdropIn3DRef.current;
+        if (causticPedestalRef.current) {
+          causticPedestalRef.current.group.visible = useCausticStage;
+          if (useCausticStage) {
+            const heroLev = heroLevitationRef.current;
+            causticPedestalRef.current.update({
+              elapsed,
+              causticColorHex: activeBottleTintRef.current || '#d97706',
+              intensity: heroLev ? 1.18 : 0.92,
+              tiltOffsetX: heroLev ? 0.18 + Math.sin(elapsed * 0.9) * 0.03 : 0.0,
+              tiltOffsetZ: heroLev ? 0.08 + Math.cos(elapsed * 0.7) * 0.02 : 0.0,
+            });
+          }
+        }
+        if (vitrineGroupRef.current) {
+          vitrineGroupRef.current.visible = !useCausticStage;
+        }
+        if (monumentalBackdropRef.current) {
+          monumentalBackdropRef.current.mesh.visible = useCausticStage;
+        }
+
+        // Smooth hero levitation & 14° signature studio tilt for Inspector bottles
+        const targetStageY =
+          useCausticStage && heroLevitationRef.current
+            ? 0.26 + Math.sin(elapsed * 1.45) * 0.028
+            : 0;
+        stageGroup.position.y = THREE.MathUtils.damp(
+          stageGroup.position.y,
+          targetStageY,
+          7,
+          delta
+        );
+
+        const targetTiltZ =
+          useCausticStage && heroLevitationRef.current
+            ? partnerBuiltRef.current
+              ? -0.14
+              : -0.24
+            : 0;
+        const targetTiltX =
+          useCausticStage && heroLevitationRef.current ? 0.055 : 0;
+        if (primaryBuiltRef.current) {
+          primaryBuiltRef.current.group.rotation.z = THREE.MathUtils.damp(
+            primaryBuiltRef.current.group.rotation.z,
+            targetTiltZ,
+            7,
+            delta
+          );
+          primaryBuiltRef.current.group.rotation.x = THREE.MathUtils.damp(
+            primaryBuiltRef.current.group.rotation.x,
+            targetTiltX,
+            7,
+            delta
+          );
+        }
+        if (partnerBuiltRef.current) {
+          partnerBuiltRef.current.group.rotation.z = THREE.MathUtils.damp(
+            partnerBuiltRef.current.group.rotation.z,
+            useCausticStage && heroLevitationRef.current ? 0.2 : 0,
+            7,
+            delta
+          );
+          partnerBuiltRef.current.group.rotation.x = THREE.MathUtils.damp(
+            partnerBuiltRef.current.group.rotation.x,
+            targetTiltX,
+            7,
+            delta
+          );
+        }
+
         if (resettingCamRef.current) {
           camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, 7, delta);
           camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetCamPos.y, 7, delta);
@@ -1289,6 +1410,14 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
       }
       noteDisposablesRef.current.forEach((d) => d.dispose());
       noteDisposablesRef.current = [];
+      if (causticPedestalRef.current) {
+        causticPedestalRef.current.dispose();
+        causticPedestalRef.current = null;
+      }
+      if (monumentalBackdropRef.current) {
+        monumentalBackdropRef.current.dispose();
+        monumentalBackdropRef.current = null;
+      }
 
       walnutTex.dispose();
       plinthGeo.dispose();
@@ -1571,18 +1700,46 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={() => setHeroLevitationEnabled((prev) => !prev)}
+                className={`px-3 py-1 rounded-full text-[11px] font-mono border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  heroLevitationEnabled
+                    ? 'bg-[#D7E2EA]/18 border-[#D7E2EA]/50 text-[#D7E2EA]'
+                    : 'bg-transparent border-[#D7E2EA]/25 text-[#D7E2EA]/70 hover:text-[#D7E2EA]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{heroLevitationEnabled ? 'Zweefstand: 14°' : 'Zweefstand: Plat'}</span>
+              </button>
+
+              {!showBackdropIn3D && (
+                <button
+                  type="button"
+                  onClick={() => setCausticStudioEnabled((prev) => !prev)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    causticStudioEnabled
+                      ? 'bg-[#D7E2EA]/18 border-[#D7E2EA]/50 text-[#D7E2EA]'
+                      : 'bg-transparent border-[#D7E2EA]/25 text-[#D7E2EA]/70 hover:text-[#D7E2EA]'
+                  }`}
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  <span>{causticStudioEnabled ? 'Podium: Caustic' : 'Podium: Vitrine'}</span>
+                </button>
+              )}
+
               {onToggleMoodboardBackdrop && (
                 <button
                   type="button"
                   onClick={onToggleMoodboardBackdrop}
                   className={`px-3 py-1 rounded-full text-[11px] font-mono border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                    !showBackdropIn3D
+                    showBackdropIn3D
                       ? 'bg-[#D7E2EA]/18 border-[#D7E2EA]/45 text-[#D7E2EA]'
                       : 'bg-transparent border-[#D7E2EA]/25 text-[#D7E2EA]/80 hover:text-[#D7E2EA]'
                   }`}
                 >
                   <Store className="w-3.5 h-3.5" />
-                  <span>{showBackdropIn3D ? 'Decor: Moodboard' : 'Decor: Boetiek'}</span>
+                  <span>{showBackdropIn3D ? 'Decor: Moodboard' : 'Decor: Obsidiaan'}</span>
                 </button>
               )}
 
@@ -1864,7 +2021,7 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C0C0C]/70 via-[#0C0C0C]/45 to-[#0C0C0C]/92" />
               </>
-            ) : (
+            ) : !causticStudioEnabled ? (
               <>
                 {!boutiqueImgFailed && (
                   <img
@@ -1878,12 +2035,14 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
                 )}
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C0C0C]/60 via-[#0C0C0C]/35 to-[#0C0C0C]/92" />
               </>
+            ) : (
+              <div className="pointer-events-none absolute inset-0 bg-[#0a0a0c]" />
             )}
 
             <div
               className="pointer-events-none absolute inset-0"
               style={{
-                background: `radial-gradient(circle at 50% 48%, ${bottle.tint}22 0%, rgba(187, 204, 215, 0.08) 44%, rgba(12, 12, 12, 0) 76%)`,
+                background: `radial-gradient(circle at 50% 48%, ${bottle.tint}22 0%, rgba(187, 204, 215, 0.06) 42%, rgba(10, 10, 12, 0) 76%)`,
               }}
             />
           </>
@@ -2125,15 +2284,31 @@ export const BottleStage3D: React.FC<BottleStage3DProps> = ({
         )}
       </div>
 
-      {/* Vintage Brand Label Switcher for Custom User Bottles */}
+      {/* Label & Typography Switcher for Custom User Bottles */}
       {bottle.provenance === 'custom' && onUpdateCustomLabelStyle && (
         <div className="px-4 py-2.5 border-t border-[#D7E2EA]/15 bg-[#101010] flex flex-wrap items-center justify-between gap-2">
           <div className="text-[10px] font-mono uppercase tracking-wider text-[#BBCCD7]/80">
-            Vintage Etiket (Eigen Fles)
+            Etiket &amp; Gravure (Eigen Fles)
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onUpdateCustomLabelStyle(bottle.id, 'laser_etched')}
+              className={`px-3 py-1 rounded-full text-[11px] font-mono border transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                bottle.customLabelStyle === 'laser_etched'
+                  ? 'bg-[#D7E2EA] border-[#D7E2EA] text-[#0C0C0C] font-semibold'
+                  : 'bg-[#0C0C0C] border-[#D7E2EA]/20 text-[#D7E2EA]/80 hover:border-[#D7E2EA]/50'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Laser-Geëtst</span>
+            </button>
+
             {VINTAGE_LABEL_PRESETS.map((preset) => {
-              const activeKey = resolveCustomLabelPreset(bottle).key;
+              const activeKey =
+                bottle.customLabelStyle === 'laser_etched'
+                  ? 'laser_etched'
+                  : resolveCustomLabelPreset(bottle).key;
               const isSelected = activeKey === preset.key;
               return (
                 <button

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Sparkles, Loader2, ArrowLeftRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { AiLayeringAnalysis, Fragrance } from '../types/fragrance';
 import { analyzeCombination, analyzeOlfactoryAxes } from '../utils/layeringEngine';
+import { UnifiedCausticStage3D } from './UnifiedCausticStage3D';
 
 interface CombiTesterViewProps {
   bottles: Fragrance[];
@@ -23,6 +24,7 @@ export const CombiTesterView: React.FC<CombiTesterViewProps> = ({
   const [aiAnalysis, setAiAnalysis] = useState<AiLayeringAnalysis | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [causticViewMode, setCausticViewMode] = useState<'dual' | 'solo_a' | 'solo_b'>('dual');
 
   useEffect(() => {
     setAiAnalysis(null);
@@ -167,6 +169,51 @@ export const CombiTesterView: React.FC<CombiTesterViewProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Interactive 3D Caustic Pedestal Comparison Stage */}
+      <section className="studio-panel rounded-3xl overflow-hidden border border-[#D7E2EA]/16 bg-[#0a0a0c]">
+        <div className="px-5 py-3 border-b border-[#D7E2EA]/12 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#BBCCD7]">
+            3D Caustic Podium · {bottleA.name} {causticViewMode === 'dual' ? `× ${bottleB.name}` : ''}
+          </div>
+          <div className="inline-flex items-center p-0.5 rounded-full bg-[#121318] border border-white/15">
+            {(
+              [
+                { key: 'dual', label: 'Dual Caustic' },
+                { key: 'solo_a', label: 'Solo A' },
+                { key: 'solo_b', label: 'Solo B' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setCausticViewMode(opt.key)}
+                className={`px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider transition cursor-pointer ${
+                  causticViewMode === opt.key
+                    ? 'bg-[#D7E2EA] text-[#0a0a0c] font-semibold'
+                    : 'text-[#BBCCD7]/75 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <UnifiedCausticStage3D
+          mode={causticViewMode === 'dual' && !isSame ? 'dual' : 'solo'}
+          bottle={causticViewMode === 'solo_b' ? bottleB : bottleA}
+          partnerBottle={causticViewMode === 'dual' && !isSame ? bottleB : null}
+          monumentalText="SCENTLAB"
+          showMonumentalText={true}
+          enableOrbit={true}
+          enableZoom={false}
+          lightingWarmth={0.5}
+          tiltDeg={14}
+          backdropColorHex="#0a0a0c"
+          onBottleClick={onInspectIn3D}
+          className="h-[340px] sm:h-[400px]"
+        />
       </section>
 
       {isSame || !combo ? (
