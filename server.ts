@@ -29,9 +29,8 @@ function validatePayload(value: unknown, depth = 0): boolean {
 
 function apiGuard(req: express.Request, res: express.Response, next: express.NextFunction) {
   const now = Date.now();
-  const forwarded = req.headers['x-forwarded-for'];
-  const ip = (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.ip) || 'unknown';
-  const current = apiRequests.get(ip);
+  const ip = req.ip || 'unknown';
+  if (apiRequests.size > 10_000) {\n    for (const [key, entry] of apiRequests) {\n      if (entry.resetAt <= now) apiRequests.delete(key);\n    }\n  }\n  const current = apiRequests.get(ip);
   if (!current || current.resetAt <= now) {
     apiRequests.set(ip, { count: 1, resetAt: now + API_RATE_WINDOW_MS });
   } else if (current.count >= API_RATE_LIMIT) {
