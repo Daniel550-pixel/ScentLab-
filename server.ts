@@ -30,7 +30,12 @@ function validatePayload(value: unknown, depth = 0): boolean {
 function apiGuard(req: express.Request, res: express.Response, next: express.NextFunction) {
   const now = Date.now();
   const ip = req.ip || 'unknown';
-  if (apiRequests.size > 10_000) {\n    for (const [key, entry] of apiRequests) {\n      if (entry.resetAt <= now) apiRequests.delete(key);\n    }\n  }\n  const current = apiRequests.get(ip);
+  if (apiRequests.size > 10_000) {
+    for (const [key, entry] of apiRequests) {
+      if (entry.resetAt <= now) apiRequests.delete(key);
+    }
+  }
+  const current = apiRequests.get(ip);
   if (!current || current.resetAt <= now) {
     apiRequests.set(ip, { count: 1, resetAt: now + API_RATE_WINDOW_MS });
   } else if (current.count >= API_RATE_LIMIT) {
@@ -548,8 +553,9 @@ STRIKTE REGELS:
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SCENTLAB server listening on http://0.0.0.0:${PORT}`);
+  const HOST = process.env.HOST || (isProduction ? '0.0.0.0' : '127.0.0.1');
+  app.listen(PORT, HOST, () => {
+    console.log(`SCENTLAB server listening on http://${HOST}:${PORT}`);
   });
 }
 
