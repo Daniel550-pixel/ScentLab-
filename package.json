@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "build:desktop": "bun run build && bunx esbuild server.ts --bundle --platform=node --format=esm --packages=bundle --external:vite --external:@vitejs/devtools/config --outfile=dist/server.mjs",
-    "dist:win": "bun run build:desktop && electron-builder --win nsis portable --x64",
+    "dist:win": "bun run build:desktop && electron-builder --win nsis portable --x64 --publish never",
     "cap:sync": "cap sync",
     "cap:android": "bun run build && cap sync android",
     "cap:ios": "bun run build && cap sync ios"
