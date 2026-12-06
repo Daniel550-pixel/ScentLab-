@@ -528,7 +528,7 @@ export default function App() {
     const csvCell = (value: string | number) => {
       const raw = String(value);
       // Prevent spreadsheet formula execution when opening exported catalogue data.
-      const safe = /^[\\s]*[=+@-]/.test(raw) ? `'${raw}` : raw;
+      const safe = /^[\s]*[=+@-]/.test(raw) ? `'${raw}` : raw;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const headers = [
