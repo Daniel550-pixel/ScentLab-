@@ -4,8 +4,12 @@ export function buildAllocationFromCounts(
   anchorSprays: number,
   topLiftSprays: number
 ): SprayZoneAllocation {
-  const safeBase = Math.max(0, Math.min(4, Math.floor(anchorSprays)));
-  const safeTop = Math.max(0, Math.min(6, Math.floor(topLiftSprays)));
+  const safeBase = Number.isFinite(anchorSprays)
+    ? Math.max(0, Math.min(4, Math.floor(anchorSprays)))
+    : 0;
+  const safeTop = Number.isFinite(topLiftSprays)
+    ? Math.max(0, Math.min(6, Math.floor(topLiftSprays)))
+    : 0;
   return {
     chest: { baseSprays: safeBase, topSprays: 0 },
     collarbone_l: { baseSprays: 0, topSprays: safeTop >= 1 ? 1 : 0 },
