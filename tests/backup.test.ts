@@ -9,12 +9,12 @@ import {
 
 class MemoryStorage implements StorageLike {
   private values = new Map<string, string>();
-  failWrites = false;
+  failOnce = false;
   get length() { return this.values.size; }
   key(index: number) { return [...this.values.keys()][index] ?? null; }
   getItem(key: string) { return this.values.get(key) ?? null; }
   setItem(key: string, value: string) {
-    if (this.failWrites) throw new Error('quota exceeded');
+    if (this.failOnce) { this.failOnce = false; throw new Error('quota exceeded'); }
     this.values.set(key, value);
   }
   removeItem(key: string) { this.values.delete(key); }
@@ -64,9 +64,8 @@ describe('SCENTLAB backup', () => {
     storage.setItem('scentlab_existing', '{"safe":true}');
     storage.setItem('unrelated_setting', 'keep');
     const before = storage.entries();
-    storage.failWrites = true;
+    storage.failOnce = true;
     assert.throws(() => restoreScentLabBackup(storage, validBackup));
-    storage.failWrites = false;
     assert.deepEqual(storage.entries(), before);
   });
 });
