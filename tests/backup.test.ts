@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import {
   createScentLabBackup,
   restoreScentLabBackup,
@@ -36,15 +37,15 @@ describe('SCENTLAB backup', () => {
     storage.setItem('scentlab_scent_journal_v1', '{}');
     storage.setItem('other_application_setting', 'true');
     const backup = createScentLabBackup(storage, validBackup.createdAt);
-    expect(Object.keys(backup.storage)).toEqual(['scentlab_scent_journal_v1']);
+    assert.deepEqual(Object.keys(backup.storage), ['scentlab_scent_journal_v1']);
   });
 
   it('rejects unsupported versions and malformed JSON before restore', () => {
-    expect(() => validateScentLabBackup({ ...validBackup, version: 99 })).toThrow();
-    expect(() => validateScentLabBackup({
+    assert.throws(() => validateScentLabBackup({ ...validBackup, version: 99 }));
+    assert.throws(() => validateScentLabBackup({
       ...validBackup,
       storage: { scentlab_custom_bottles_v2: '{broken' },
-    })).toThrow();
+    }));
   });
 
   it('restores a validated snapshot and removes stale SCENTLAB keys', () => {
@@ -52,10 +53,10 @@ describe('SCENTLAB backup', () => {
     storage.setItem('scentlab_old_key', '1');
     storage.setItem('unrelated_setting', 'keep');
     const count = restoreScentLabBackup(storage, validBackup);
-    expect(count).toBe(2);
-    expect(storage.getItem('scentlab_old_key')).toBeNull();
-    expect(storage.getItem('scentlab_scent_journal_v1')).toBe('{}');
-    expect(storage.getItem('unrelated_setting')).toBe('keep');
+    assert.equal(count, 2);
+    assert.equal(storage.getItem('scentlab_old_key'), null);
+    assert.equal(storage.getItem('scentlab_scent_journal_v1'), '{}');
+    assert.equal(storage.getItem('unrelated_setting'), 'keep');
   });
 
   it('preserves the previous snapshot when storage rejects writes', () => {
@@ -64,8 +65,8 @@ describe('SCENTLAB backup', () => {
     storage.setItem('unrelated_setting', 'keep');
     const before = storage.entries();
     storage.failWrites = true;
-    expect(() => restoreScentLabBackup(storage, validBackup)).toThrow();
+    assert.throws(() => restoreScentLabBackup(storage, validBackup));
     storage.failWrites = false;
-    expect(storage.entries()).toEqual(before);
+    assert.deepEqual(storage.entries(), before);
   });
 });
