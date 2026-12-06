@@ -7,6 +7,7 @@ import {
   Layers,
   Eye,
 } from 'lucide-react';
+import { getRecommendationDataCompleteness, toIndicativeMatchScore } from '../utils/recommendationScoring';
 import { Fragrance, LayeringTierResult, OlfactoryRadarAxis } from '../types/fragrance';
 import {
   analyzeCombination,
@@ -122,6 +123,7 @@ interface CuratedRecommendation {
   base: Fragrance;
   tierResult: LayeringTierResult;
   matchPercent: number;
+  dataCompletenessPercent: number;
   matchReasons: string[];
   sharedNotes: string[];
   concentrationRelation: string;
@@ -294,7 +296,8 @@ export const ScentDiscoveryQuiz: React.FC<ScentDiscoveryQuizProps> = ({
           score += Math.min(8, combo.sharedNotes.length * 3.5);
         }
 
-        const matchPercent = Math.max(58, Math.min(98, Math.round(52 + score * 0.48)));
+        const matchPercent = toIndicativeMatchScore(score);
+        const dataCompletenessPercent = getRecommendationDataCompleteness(base, partner);
 
         scoredCandidates.push({
           rawScore: score,
@@ -302,6 +305,7 @@ export const ScentDiscoveryQuiz: React.FC<ScentDiscoveryQuizProps> = ({
             base,
             tierResult,
             matchPercent,
+            dataCompletenessPercent,
             matchReasons: reasons.slice(0, 3),
             sharedNotes: combo.sharedNotes,
             concentrationRelation: combo.concentrationRelation,
@@ -351,7 +355,7 @@ export const ScentDiscoveryQuiz: React.FC<ScentDiscoveryQuizProps> = ({
             Scent Discovery Quiz
           </h1>
           <p className="text-xs sm:text-sm text-[#BBCCD7]/85 mt-3 leading-relaxed">
-            Kies jouw favoriete geurprofielen, gelegenheid en intensiteit. SCENTLAB rangschikt
+            Kies jouw favoriete geurprofielen, gelegenheid en intensiteit. De indicatieve score is een interne rangschikkingsheuristiek, geen gemeten kans. Datavolledigheid toont of de gebruikte noten- en zwaartegegevens beschikbaar zijn. SCENTLAB rangschikt
             direct de best passende top-tier combinaties uit het huidige assortiment en de Excel
             Master Matrix.
           </p>
@@ -591,7 +595,7 @@ export const ScentDiscoveryQuiz: React.FC<ScentDiscoveryQuizProps> = ({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="text-emerald-300 font-semibold tabular-nums">
-                            {rec.matchPercent}% Profielmatch
+                            {rec.matchPercent}% Indicatieve match · {rec.dataCompletenessPercent}% datavolledigheid
                           </span>
                         </div>
 
