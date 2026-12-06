@@ -19,4 +19,6 @@ jobs:
           bun-version: latest
       - run: bun install --frozen-lockfile
       - run: bun run lint
+      - name: Run automated tests
+        run: bun run test
       - run: bun run build
