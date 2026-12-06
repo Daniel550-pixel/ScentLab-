@@ -38,6 +38,7 @@ import {
   getAmbientEnvironment,
   getProfileForBottle,
 } from '../data/middleEastLayeringSystem';
+import { buildAllocationFromCounts, countAllocatedSprays } from '../utils/sprayAllocation';
 import {
   DEFAULT_SKIN_CHEMISTRY_PROFILE,
   DEFAULT_SPRAY_ZONE_ALLOCATION,
@@ -156,23 +157,6 @@ function statusStyles(status: FragranceStatus): string {
   }
 }
 
-function buildAllocationFromCounts(anchorSprays: number, topLiftSprays: number): SprayZoneAllocation {
-  const safeBase = Math.max(0, Math.min(4, anchorSprays));
-  const safeTop = Math.max(0, Math.min(6, topLiftSprays));
-  const collarLTop = safeTop >= 1 ? 1 : 0;
-  const collarRTop = safeTop >= 2 ? 1 : 0;
-  const neckLTop = Math.min(4, Math.max(0, safeTop - 2));
-  return {
-    chest: { baseSprays: safeBase, topSprays: 0 },
-    collarbone_l: { baseSprays: 0, topSprays: collarLTop },
-    collarbone_r: { baseSprays: 0, topSprays: collarRTop },
-    neck_l: { baseSprays: 0, topSprays: neckLTop },
-    neck_r: { baseSprays: 0, topSprays: 0 },
-    nape: { baseSprays: 0, topSprays: 0 },
-    wrist_l: { baseSprays: 0, topSprays: 0 },
-    wrist_r: { baseSprays: 0, topSprays: 0 },
-  };
-}
 
 export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> = ({
   bottles,
@@ -243,16 +227,10 @@ export const MiddleEastLayeringStudio: React.FC<MiddleEastLayeringStudioProps> =
 
   // Sync spray counts directly with 8-zone allocation so all charts and guards agree
   const { baseSprays, topSprays } = useMemo(() => {
-    let b = 0;
-    let t = 0;
-    for (const z of SPRAY_ZONES_META) {
-      const entry = zoneAllocation[z.id] || { baseSprays: 0, topSprays: 0 };
-      b += entry.baseSprays;
-      t += entry.topSprays;
-    }
+    const totals = countAllocatedSprays(zoneAllocation);
     return {
-      baseSprays: Math.max(1, b),
-      topSprays: Math.max(1, t),
+      baseSprays: totals.baseSprays,
+      topSprays: totals.topSprays,
     };
   }, [zoneAllocation]);
 
