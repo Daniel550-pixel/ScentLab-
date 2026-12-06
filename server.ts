@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { validatePayload } from './server/security';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,18 +15,6 @@ const isProduction = process.env.NODE_ENV === 'production';
 const API_RATE_WINDOW_MS = 60_000;
 const API_RATE_LIMIT = 12;
 const apiRequests = new Map<string, { count: number; resetAt: number }>();
-
-function validatePayload(value: unknown, depth = 0): boolean {
-  if (depth > 8) return false;
-  if (value === null || typeof value === 'boolean' || typeof value === 'number') return true;
-  if (typeof value === 'string') return value.length <= 20_000;
-  if (Array.isArray(value)) return value.length <= 100 && value.every((item) => validatePayload(item, depth + 1));
-  if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>);
-    return entries.length <= 100 && entries.every(([key, item]) => key.length <= 100 && validatePayload(item, depth + 1));
-  }
-  return false;
-}
 
 function apiGuard(req: express.Request, res: express.Response, next: express.NextFunction) {
   const now = Date.now();
