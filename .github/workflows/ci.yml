@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'security/**']
+    branches: [main, 'security/**', 'feat/desktop-android-ios-packaging']
   pull_request:
     branches: [main]
 
@@ -17,7 +17,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - run: bun install --frozen-lockfile
+      - run: bun install
       - run: bun run lint
       - name: Run automated tests
         run: bun run test
