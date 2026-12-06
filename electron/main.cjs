@@ -7,7 +7,9 @@ let apiProcess;
 let mainWindow;
 
 function startApiServer() {
-  const serverPath = path.join(__dirname, '..', 'dist', 'server.mjs');
+  const serverPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'SCENTLAB', 'server.mjs')
+    : path.join(__dirname, '..', 'dist', 'server.mjs');
   apiProcess = spawn(process.execPath, [serverPath], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(PORT) },
     stdio: 'ignore',
