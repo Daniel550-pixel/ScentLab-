@@ -483,8 +483,38 @@ STRIKTE REGELS:
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
+    });
+    // Vite 8 still executes wsTransport.connect() to port 24678 in middlewareMode
+    // even when hmr: false and ws: false. Neutralize wsTransport so no broken WS
+    // connection is attempted in the preview iframe while keeping CSS/HMR stubs intact.
+    app.get('/@vite/client', async (req, res, next) => {
+      try {
+        const result = await vite.transformRequest(req.originalUrl);
+        if (!result) {
+          next();
+          return;
+        }
+        const patchedCode = result.code.replace(
+          /let wsTransport = createWebSocketModuleRunnerTransport\([\s\S]*?\}\);/,
+          'let wsTransport = { async connect() {}, disconnect() {}, send() {} };',
+        );
+        res
+          .status(200)
+          .set({
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          })
+          .send(patchedCode);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   } else {
