@@ -505,6 +505,11 @@ export default function App() {
   };
 
   const handleResetCustom = () => {
+    const confirmed = window.confirm(
+      'Weet je zeker dat je de persoonlijke collectie, statussen, maceratiegegevens, huidprofiel en sprayzones wilt resetten? Deze actie kan niet ongedaan worden gemaakt.'
+    );
+    if (!confirmed) return;
+
     setCustomBottles([]);
     setOwnedOverrides({});
     setStatusOverrides({});
@@ -520,6 +525,12 @@ export default function App() {
   };
 
   const handleExportCSV = () => {
+    const csvCell = (value: string | number) => {
+      const raw = String(value);
+      // Prevent spreadsheet formula execution when opening exported catalogue data.
+      const safe = /^[\\s]*[=+@-]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = [
       'Huis',
       'Parfum',
@@ -536,16 +547,16 @@ export default function App() {
       .filter((b) => !b.isPartnerOnly)
       .map((f) =>
         [
-          `"${f.house.replace(/"/g, '""')}"`,
-          `"${f.name.replace(/"/g, '""')}"`,
-          `"${f.segment}"`,
-          `"${f.concentration}"`,
-          f.heaviness !== null ? f.heaviness : 'Onbekend',
-          `"${f.temp}"`,
-          `"${f.notes.length ? f.notes.join(', ') : 'Onbekend'}"`,
-          `"${f.season || f.matrixSeason || 'Onbekend'}"`,
-          `"${f.provenance}"`,
-          f.owned ? 'Ja' : 'Nee',
+          csvCell(f.house),
+          csvCell(f.name),
+          csvCell(f.segment),
+          csvCell(f.concentration),
+          csvCell(f.heaviness !== null ? f.heaviness : 'Onbekend'),
+          csvCell(f.temp),
+          csvCell(f.notes.length ? f.notes.join(', ') : 'Onbekend'),
+          csvCell(f.season || f.matrixSeason || 'Onbekend'),
+          csvCell(f.provenance),
+          csvCell(f.owned ? 'Ja' : 'Nee'),
         ].join(';')
       );
 
