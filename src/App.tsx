@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createScentLabBackup, restoreScentLabBackup } from './utils/backup';
 import { Plus } from 'lucide-react';
 import { buildUnifiedDatabase } from './data/scentlabCatalog';
 import {
@@ -505,6 +506,11 @@ export default function App() {
   };
 
   const handleResetCustom = () => {
+    const confirmed = window.confirm(
+      'Weet je zeker dat je de persoonlijke collectie, statussen, maceratiegegevens, huidprofiel en sprayzones wilt resetten? Deze actie kan niet ongedaan worden gemaakt.'
+    );
+    if (!confirmed) return;
+
     setCustomBottles([]);
     setOwnedOverrides({});
     setStatusOverrides({});
@@ -519,7 +525,58 @@ export default function App() {
     showToast('Standaardcollectie, statussen en profielen hersteld.');
   };
 
+  const handleExportBackup = () => {
+    try {
+      const backup = createScentLabBackup(localStorage);
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `SCENTLAB_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`Volledige back-up gemaakt (${Object.keys(backup.storage).length} gegevensvelden).`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Back-up maken mislukt.');
+    }
+  };
+
+  const handleImportBackup = () => {
+    if (!window.confirm('Een import vervangt alle bestaande SCENTLAB-persoonsgegevens. Maak eerst een back-up. Doorgaan?')) {
+      return;
+    }
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.json,application/json';
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      try {
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error('Back-upbestand is groter dan 5 MB.');
+        }
+        const parsed: unknown = JSON.parse(await file.text());
+        const count = restoreScentLabBackup(localStorage, parsed);
+        showToast(`Back-up hersteld: ${count} gegevensvelden. SCENTLAB wordt vernieuwd.`);
+        window.setTimeout(() => window.location.reload(), 700);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : 'Back-up importeren mislukt.');
+      }
+    };
+    picker.click();
+  };
+
   const handleExportCSV = () => {
+    const csvCell = (value: string | number) => {
+      const raw = String(value);
+      // Prevent spreadsheet formula execution when opening exported catalogue data.
+      const safe = /^[\s]*[=+@-]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = [
       'Huis',
       'Parfum',
@@ -536,16 +593,16 @@ export default function App() {
       .filter((b) => !b.isPartnerOnly)
       .map((f) =>
         [
-          `"${f.house.replace(/"/g, '""')}"`,
-          `"${f.name.replace(/"/g, '""')}"`,
-          `"${f.segment}"`,
-          `"${f.concentration}"`,
-          f.heaviness !== null ? f.heaviness : 'Onbekend',
-          `"${f.temp}"`,
-          `"${f.notes.length ? f.notes.join(', ') : 'Onbekend'}"`,
-          `"${f.season || f.matrixSeason || 'Onbekend'}"`,
-          `"${f.provenance}"`,
-          f.owned ? 'Ja' : 'Nee',
+          csvCell(f.house),
+          csvCell(f.name),
+          csvCell(f.segment),
+          csvCell(f.concentration),
+          csvCell(f.heaviness !== null ? f.heaviness : 'Onbekend'),
+          csvCell(f.temp),
+          csvCell(f.notes.length ? f.notes.join(', ') : 'Onbekend'),
+          csvCell(f.season || f.matrixSeason || 'Onbekend'),
+          csvCell(f.provenance),
+          csvCell(f.owned ? 'Ja' : 'Nee'),
         ].join(';')
       );
 
@@ -639,6 +696,22 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              title="Volledige SCENTLAB-back-up downloaden"
+              className="px-2.5 py-2 rounded-full border border-[#D7E2EA]/25 text-[10px] font-mono uppercase tracking-wider text-[#D7E2EA]/85 hover:bg-[#D7E2EA]/10 transition cursor-pointer"
+            >
+              Backup
+            </button>
+            <button
+              type="button"
+              onClick={handleImportBackup}
+              title="SCENTLAB-back-up herstellen"
+              className="px-2.5 py-2 rounded-full border border-[#D7E2EA]/25 text-[10px] font-mono uppercase tracking-wider text-[#D7E2EA]/85 hover:bg-[#D7E2EA]/10 transition cursor-pointer"
+            >
+              Import
+            </button>
             <PWAInstallButton />
             <ScentLabPrimaryButton
               label="Nieuwe Fles"

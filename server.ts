@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { validatePayload } from './server/security';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,12 +11,58 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+// Defensive API controls: bounded payloads, per-IP throttling, and structural validation.
+const API_RATE_WINDOW_MS = 60_000;
+const API_RATE_LIMIT = 12;
+const apiRequests = new Map<string, { count: number; resetAt: number }>();
+
+function apiGuard(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const now = Date.now();
+  const ip = req.ip || 'unknown';
+  if (apiRequests.size > 10_000) {
+    for (const [key, entry] of apiRequests) {
+      if (entry.resetAt <= now) apiRequests.delete(key);
+    }
+  }
+  const current = apiRequests.get(ip);
+  if (!current || current.resetAt <= now) {
+    apiRequests.set(ip, { count: 1, resetAt: now + API_RATE_WINDOW_MS });
+  } else if (current.count >= API_RATE_LIMIT) {
+    res.setHeader('Retry-After', String(Math.ceil((current.resetAt - now) / 1000)));
+    res.status(429).json({ error: 'Te veel AI-verzoeken. Probeer het later opnieuw.' });
+    return;
+  } else {
+    current.count += 1;
+  }
+  if (!req.is('application/json')) {
+    res.status(415).json({ error: 'Content-Type moet application/json zijn.' });
+    return;
+  }
+  if (!validatePayload(req.body)) {
+    res.status(400).json({ error: 'Ongeldige aanvraagstructuur of maximale veldlengte overschreden.' });
+    return;
+  }
+  next();
+}
+
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.disable('x-powered-by');
+  app.use((_, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+  app.use(express.json({ limit: '128kb', strict: true }));
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health') return next();
+    return apiGuard(req, res, next);
+  });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+    res.json({ status: 'ok' });
   });
 
   app.post('/api/analyze-layering', async (req, res) => {
@@ -149,7 +196,7 @@ STRIKTE REGELS:
         });
         return;
       }
-      res.status(500).json({ error: `AI-analyse mislukt: ${message}` });
+      res.status(500).json({ error: 'AI-analyse mislukt. Probeer het later opnieuw.' });
     }
   });
 
@@ -286,7 +333,7 @@ REGELS:
         });
         return;
       }
-      res.status(500).json({ error: `Moodboard-generatie mislukt: ${message}` });
+      res.status(500).json({ error: 'Moodboard-generatie mislukt. Probeer het later opnieuw.' });
     }
   });
 
@@ -476,7 +523,7 @@ STRIKTE REGELS:
         });
         return;
       }
-      res.status(500).json({ error: `Scent Harmony Review mislukt: ${message}` });
+      res.status(500).json({ error: 'Scent Harmony Review mislukt. Probeer het later opnieuw.' });
     }
   });
 
@@ -525,8 +572,9 @@ STRIKTE REGELS:
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SCENTLAB server listening on http://0.0.0.0:${PORT}`);
+  const HOST = process.env.HOST || (isProduction ? '0.0.0.0' : '127.0.0.1');
+  app.listen(PORT, HOST, () => {
+    console.log(`SCENTLAB server listening on http://${HOST}:${PORT}`);
   });
 }
 
