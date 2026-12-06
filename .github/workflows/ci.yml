@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'security/**']
+    branches: [main, 'security/**', 'feat/desktop-android-ios-packaging']
   pull_request:
     branches: [main]
 
