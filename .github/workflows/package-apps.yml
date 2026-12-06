@@ -1,0 +1,80 @@
+name: Package SCENTLAB apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/desktop-android-ios-packaging
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows desktop EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install
+      - run: bun run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCENTLAB-Windows-EXE
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: bun install
+      - run: bun run build
+      - run: bunx cap add android
+      - run: bunx cap sync android
+      - run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCENTLAB-Android-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iOS simulator build (unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install
+      - run: bun run build
+      - run: bunx cap add ios
+      - run: bunx cap sync ios
+      - run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Release -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      - run: ditto -c -k --sequesterRsrc --keepParent build/ios/Build/Products/Release-iphonesimulator/App.app SCENTLAB-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCENTLAB-iOS-Simulator-App
+          path: SCENTLAB-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 30
