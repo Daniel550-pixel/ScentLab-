@@ -81,8 +81,12 @@ jobs:
       - run: bun run build
       - run: bunx cap add ios
       - run: bunx cap sync ios
+      - name: Install iOS CocoaPods dependencies
+        run: |
+          cd ios/App
+          pod install
       - run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Release -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Release -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
       - run: ditto -c -k --sequesterRsrc --keepParent build/ios/Build/Products/Release-iphonesimulator/App.app SCENTLAB-iOS-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
